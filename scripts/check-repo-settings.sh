@@ -7,12 +7,12 @@
 # default outside one.
 #
 # Reads two things through `gh api` (read-only, uses GH_TOKEN):
-#   * the rules that apply to BRANCH (default main): a pull request is required,
+#   * the rules that apply to BRANCH (default master): a pull request is required,
 #     the CI jobs below are required status checks, and force pushes and
 #     deletion are blocked;
-#   * the repository rulesets: an active tag ruleset covering `v*`, and one
-#     covering `libs-v*` (the same one is fine), each blocking creation by
-#     others, updates, deletion and force pushes.
+#   * the repository rulesets: an active tag ruleset covering `v*` (every
+#     release, CalVer `v<YY.MM.MICRO>`), blocking creation by others, updates,
+#     deletion and force pushes.
 #
 # A third read, repos/OWNER/REPO/actions/permissions, needs admin rights. When
 # the token may not read it (HTTP 403 or 404, as with the workflow's
@@ -35,7 +35,7 @@ die() {
 }
 
 repo="${1:-${GITHUB_REPOSITORY:-}}"
-branch="${2:-main}"
+branch="${2:-master}"
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "usage: check-repo-settings.sh OWNER/REPO [BRANCH]"
 [[ "$branch" =~ ^[A-Za-z0-9._/-]+$ ]] || die "bad branch name"
 command -v gh >/dev/null 2>&1 || die "gh is required"
@@ -112,7 +112,7 @@ if actions_checked:
             'Set Settings, Actions, General to "Allow all actions and reusable workflows"'
         )
 
-# v* tags the CLI and binary releases; libs-v* a release of the libraries alone.
+# v* tags every release: the libraries, the CLI and the binaries share one CalVer version.
 need_tag_rules = {"creation", "update", "deletion", "non_fast_forward"}
 protected = set()
 for path in glob.glob(os.path.join(work, "tag-*.json")):
@@ -120,10 +120,10 @@ for path in glob.glob(os.path.join(work, "tag-*.json")):
     include = set(ruleset.get("conditions", {}).get("ref_name", {}).get("include", []))
     has = {rule.get("type") for rule in ruleset.get("rules", [])}
     if ruleset.get("enforcement") == "active" and need_tag_rules <= has:
-        for pattern in ("v*", "libs-v*"):
+        for pattern in ("v*",):
             if include & {f"refs/tags/{pattern}", "~ALL"}:
                 protected.add(pattern)
-for pattern in ("v*", "libs-v*"):
+for pattern in ("v*",):
     if pattern not in protected:
         problems.append(
             f"no active tag ruleset covers {pattern} and blocks creation, update, deletion and force pushes"

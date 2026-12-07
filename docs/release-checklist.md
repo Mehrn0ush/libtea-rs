@@ -5,29 +5,37 @@ published from 0.2.0 (`docs/design/cli-publish.md`); 0.1.x of the CLI is on
 GitHub Releases only.
 
 A green **local** `cargo doc` is **not** sufficient. CI must be green on the
-feature branch and again on `main` before anything is tagged or published.
+feature branch and again on `master` before anything is tagged or published.
 
 ## What a release contains, and its tag
 
-The CLI and the libraries have separate versions (the CLI goes to 0.2.0 while
-`libtea-core` and `libtea-client` stay on 0.1.x). A release is one of:
+Every release carries one CalVer version, `YY.MM.MICRO` (sbomify
+[ADR-0002](https://github.com/sbomify/adr/blob/master/0002-adopt-calver-versioning.md)):
+a two-digit year, the month **without** zero padding, and a counter within the
+month starting at 0 (`26.12.0`, `26.12.1`, `27.1.0`). The version lives once,
+in `[workspace.package]` of the root `Cargo.toml`; `libtea-core`,
+`libtea-client` and `libtea-cli` inherit it (`version.workspace = true`) and
+are always released together. The version says *when*, not *what*: breaking
+changes are flagged in `CHANGELOG.md` and the release notes.
 
 | Release | Tag | Release workflow | Published to crates.io |
 | --- | --- | --- | --- |
-| CLI only | `v<cli version>` | yes: binaries, SBOM, attestation, draft | `libtea-cli` |
-| Libraries only | `libs-v<library version>` | no | the libraries that changed |
-| Both | `v<cli version>` (and `libs-v<library version>` on the same commit) | yes | the libraries, then `libtea-cli` |
+| Every release | `v<YY.MM.MICRO>` | yes: binaries, SBOM, attestation, draft | `libtea-core`, `libtea-client`, `libtea-cli` |
 
-`v<version>` is checked against `crates/tea-cli/Cargo.toml` by
-`scripts/check-release-tag.sh`; the binaries, the Action's download URL and the
-attestation's `--source-ref` all use it. A `libs-v` tag does not match the
-release workflow's `v[0-9]+...` trigger and starts nothing. `libs-v0.1.9`
-(2026-11-20) was the first library-only release: `libtea-core` and
-`libtea-client` 0.1.9, no release run, no GitHub release. `libs-v0.2.0` and
-`v0.2.2` (2026-11-21) were the first "Both" release, on one commit.
-`libs-v0.2.1` and `v0.2.3` (2026-11-24) released `libtea-core` alone with the
-CLI; `libtea-client` stayed at 0.2.0. `v0.2.3` is the first release with the
-attestation attached (`.sigstore.json`, `.intoto.jsonl`).
+The release PR sets the workspace version to the release month (`YY.MM.0`, or
+the next MICRO when that month already has a release) and runs
+`cargo update -w` so `Cargo.lock` and `fuzz/Cargo.lock` follow.
+`v<version>` is checked against the workspace version by
+`scripts/check-release-tag.sh`, which also rejects a tag that is not CalVer
+(a zero-padded month, a month above 12); the binaries, the Action's download
+URL and the attestation's `--source-ref` all use it.
+
+Before CalVer the CLI and the libraries had separate SemVer versions, and the
+libraries alone were tagged `libs-v<version>`. Those tags (`libs-v0.1.9`,
+`libs-v0.2.0`, `libs-v0.2.1`) and `v0.1.0`-`v0.2.3` stay as they are; no new
+`libs-v` tag is made. The first CalVer release is the migration: users who pin
+`libtea-core = "0.2"` must change the requirement (Cargo's `^0.2` never
+selects `26.x`), and the release notes say so.
 
 Publish in dependency order: `libtea-core`, then `libtea-client`, then
 `libtea-cli`, each only after the index serves the one before. Publish only
@@ -48,11 +56,11 @@ versions it needs, so check that those are on crates.io before tagging.
    and macOS test jobs. `cargo semver-checks` skips each crate only while crates.io returns
    404 for it (first release). It fails on any other lookup error. Since 0.1.0
    was published it runs against the latest published version and is required.
-3. **Merge to `main` without squashing** (merge commit or fast-forward), so
+3. **Merge to `master` without squashing** (merge commit or fast-forward), so
    the reviewed commits land unchanged (check that each builds with
    `git rebase -x 'cargo check --workspace --all-targets --locked' <base>` on a
    throwaway branch).
-4. **CI green on `main`** at the merge result. Record that SHA as
+4. **CI green on `master`** at the merge result. Record that SHA as
    `RELEASE_SHA`. If it differs from the reviewed SHA (a merge commit), the
    diff between them must be empty: `git diff <reviewed-sha> RELEASE_SHA`.
 5. From a clean checkout of `RELEASE_SHA`: `cargo publish --dry-run -p libtea-core --locked`
@@ -61,9 +69,7 @@ versions it needs, so check that those are on crates.io before tagging.
    verify, which builds against the libraries from crates.io); otherwise that
    check waits for step 12.
 6. **Tag `RELEASE_SHA`** once, with the tag from the table above:
-   `git tag -a v0.2.0 RELEASE_SHA -m "libtea 0.2.0"` for a CLI release, or
-   `git tag -a libs-v0.1.9 RELEASE_SHA -m "libtea libraries 0.1.9"` for the
-   libraries alone, and push it. The tag points at the `main` commit, never at a
+   `git tag -a v26.12.0 RELEASE_SHA -m "libtea 26.12.0"`, and push it. The tag points at the `master` commit, never at a
    feature-branch commit. There is no separate trial tag.
 7. **Binary release workflow** (CLI releases only; details in "Binary release"
    below). The `v` tag starts `release.yml`. Approve the two deployments (`attest`,
@@ -98,10 +104,9 @@ versions it needs, so check that those are on crates.io before tagging.
 
 **If something fails.** Before the first `cargo publish` (steps 5 to 7: the
 workflow, or the verification of the draft): the maintainer deletes the draft
-release and the tag (`gh release delete v0.2.0 --yes --cleanup-tag`, which needs
-the tag ruleset's bypass list; for a `libs-v` tag, which has no release,
-`git push origin :refs/tags/libs-v0.1.9`), fixes the problem on a branch,
-merges it to `main` by pull request, records the new `RELEASE_SHA`, and tags
+release and the tag (`gh release delete v26.12.0 --yes --cleanup-tag`, which needs
+the tag ruleset's bypass list), fixes the problem on a branch,
+merges it to `master` by pull request, records the new `RELEASE_SHA`, and tags
 that commit. After the first `cargo publish` succeeded, never move, delete or
 re-point a tag: the crates on crates.io are fixed, so bump the version of the
 crate that needs the fix instead and start again at step 1.
@@ -136,12 +141,12 @@ kept.
 - **Redoing a release before the first `cargo publish`.**
   `gh release delete vX.Y.Z --yes --cleanup-tag` removes the draft and the remote
   tag (it needs the tag ruleset's bypass); `git tag -d vX.Y.Z` removes the local
-  one. Then fix on a branch, merge by pull request and tag the new `main`
+  one. Then fix on a branch, merge by pull request and tag the new `master`
   commit.
 - **A tag push also starts CI**, so the newest run on the tag is not
   necessarily the release run. Find it with
   `gh run list --workflow release.yml --limit 3`, then `gh run watch <id>`.
-  That CI run on the tag is not a release gate (CI on `main` at
+  That CI run on the tag is not a release gate (CI on `master` at
   `RELEASE_SHA` is). For `v0.2.1` its macOS job was cancelled because no
   hosted runner picked it up; `gh run rerun <id> --failed` re-ran it green.
 - **docs.rs lags crates.io.** A new version shows "The requested version does
@@ -224,16 +229,15 @@ here is exercised by the test suite; check each item by hand.
    with the tag pattern `v*` only. Each privileged job asks for approval, so a
    release needs **two approvals** (one for `attest`, one for `draft-release`).
 2. **Tag ruleset** (Settings, Rules, Rulesets, New tag ruleset). Target tags
-   `v*` and `libs-v*`. Enforcement: Active. Rules: restrict creations, restrict updates,
+   `v*` (the existing ruleset may also list the retired `libs-v*`; keep it, it
+   protects the old tags). Enforcement: Active. Rules: restrict creations, restrict updates,
    restrict deletions, block force pushes. Bypass list: only the maintainers who
    may release. Without it anyone with write access can create a `v*` tag.
-   A `libs-v*` tag starts no workflow, but it names what was published, so it
-   gets the same protection.
-3. **Branch protection for `main`** (a branch ruleset works too): require a pull
+3. **Branch protection for `master`** (a branch ruleset works too): require a pull
    request (0 approvals when you are the only maintainer, see
    "Solo maintainer" below), require status checks (the CI jobs), block
    force pushes and deletion. The workflow refuses any tag whose commit is not on
-   `main`; this makes "on main" mean "reviewed".
+   `master`; this makes "on master" mean "reviewed".
 4. **Private vulnerability reporting** (Settings, Code security): enable it and
    make sure `SECURITY.md` says how to use it.
 5. **Actions settings** (Settings, Actions, General): "Workflow permissions" set
@@ -255,18 +259,18 @@ here is exercised by the test suite; check each item by hand.
 Branch rules and rulesets are free on a **public** repository; a private
 repository on a free account cannot use them. Make the repository public first.
 The commands below create the two rulesets for the solo-maintainer settings
-below. This repository's rulesets (`main` and `release tags`) were set up to
+below. This repository's rulesets (`master` and `release tags`) were set up to
 match them, and `scripts/check-repo-settings.sh` checks the result; on a new
 repository, read the result back:
 
 ```sh
 REPO=Mehrn0ush/libtea-rs
 
-# main: pull request required (0 approvals), CI checks required, no force push
+# master: pull request required (0 approvals), CI checks required, no force push
 # or deletion, nobody bypasses. Merge commits stay allowed (no linear history).
 gh api -X POST "repos/$REPO/rulesets" --input - <<'JSON'
 {
-  "name": "main",
+  "name": "master",
   "target": "branch",
   "enforcement": "active",
   "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
@@ -296,13 +300,13 @@ gh api -X POST "repos/$REPO/rulesets" --input - <<'JSON'
 }
 JSON
 
-# v* and libs-v* tags: create, update, delete and force push blocked; repository admins bypass.
+# v* tags: create, update, delete and force push blocked; repository admins bypass.
 gh api -X POST "repos/$REPO/rulesets" --input - <<'JSON'
 {
   "name": "release tags",
   "target": "tag",
   "enforcement": "active",
-  "conditions": { "ref_name": { "include": ["refs/tags/v*", "refs/tags/libs-v*"], "exclude": [] } },
+  "conditions": { "ref_name": { "include": ["refs/tags/v*"], "exclude": [] } },
   "bypass_actors": [ { "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always" } ],
   "rules": [
     { "type": "creation" }, { "type": "update" },
@@ -314,11 +318,11 @@ JSON
 # Merge commits only, as the pull request says.
 gh api -X PATCH "repos/$REPO" -F allow_merge_commit=true -F allow_squash_merge=false -F allow_rebase_merge=false
 
-./scripts/check-repo-settings.sh "$REPO" main
+./scripts/check-repo-settings.sh "$REPO" master
 ```
 
 The required checks include `tests on windows-2022` and `tests on macos-15`
-(the `test-os` job in `ci.yml`). To add them to an existing `main` ruleset, read
+(the `test-os` job in `ci.yml`). To add them to an existing `master` ruleset, read
 it, append the two contexts and write it back (the ruleset id is in
 `gh api repos/$REPO/rulesets`):
 
@@ -328,17 +332,9 @@ jq '{name,target,enforcement,conditions,bypass_actors,rules: (.rules | map(if .t
 gh api -X PUT "repos/$REPO/rulesets/$ID" --input ruleset-new.json
 ```
 
-The `libs-v*` pattern was added for library-only releases (issue #14). To add
-it to an existing `release tags` ruleset before the first such tag:
-
-```sh
-gh api "repos/$REPO/rulesets/$ID" >tag-ruleset.json
-jq '{name,target,enforcement,conditions: (.conditions | .ref_name.include += ["refs/tags/libs-v*"]),bypass_actors,rules}' tag-ruleset.json >tag-ruleset-new.json
-gh api -X PUT "repos/$REPO/rulesets/$ID" --input tag-ruleset-new.json
-```
-
-`scripts/check-repo-settings.sh` requires both patterns, `v*` and `libs-v*`. This
-repository's ruleset has had both since 2026-11-20.
+`scripts/check-repo-settings.sh` requires a ruleset covering `v*`. The
+`libs-v*` pattern (library-only releases before CalVer) is no longer required;
+leaving it in the ruleset keeps the old `libs-v` tags protected.
 
 `cargo audit` is required as well; it reads the same RustSec database as
 `cargo deny` and is a second opinion on it. A new advisory against a
@@ -349,7 +345,7 @@ without a written reason. When an advisory affects a dependency in the
 `vex/libtea.vex.cdx.json` (SECURITY.md): add a statement for the supported
 releases, bump `version` and `metadata.timestamp`, and keep `analysis.detail`
 to what was checked. `crates/tea-cli/tests/vex.rs` checks its shape. `.github/workflows/repo-settings.yml` runs the same check
-on every push to `main` and weekly, and fails when a ruleset is missing or
+on every push to `master` and weekly, and fails when a ruleset is missing or
 weakened. It reports; it cannot block anything, and someone with admin rights can
 change the rulesets or the workflow. The rulesets are the protection.
 
@@ -362,9 +358,9 @@ settings keep the protections that still mean something:
   you control). "Prevent self-review": **off**, otherwise no one can approve.
   The Environment still stops a run until you approve each of the two jobs, and
   limits it to `v*` tags.
-- **Ruleset for `main`:** require the CI status checks (the jobs named in step 2
+- **Ruleset for `master`:** require the CI status checks (the jobs named in step 2
   of the order above), **0** required approvals, block force pushes and
-  deletion. Changes reach `main` only through a pull request whose checks passed.
+  deletion. Changes reach `master` only through a pull request whose checks passed.
 - **Tag ruleset (`v*`, `libs-v*`):** restrict creation, updates and deletion, and put
   yourself on the bypass list, so you can create the release tag and, before the
   first `cargo publish`, delete a failed one.
@@ -401,7 +397,7 @@ lists the pins and how to refresh them.
 3. The release stays a draft until step 14 of the order. A tag with a
    suffix (for example `v0.1.1-rc.1`) produces a draft *prerelease* with file
    names carrying the whole tag version; that is kept for future use and is not
-   part of the first release. Every tag, suffix or not, must be on `main`.
+   part of the first release. Every tag, suffix or not, must be on `master`.
 
 ## How the CLI is distributed
 

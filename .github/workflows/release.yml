@@ -1,6 +1,7 @@
 # Release binaries: build, checksum, SBOM, provenance, DRAFT GitHub release.
 #
-# Triggered only by pushing a tag that points at a commit on main. It never
+# Triggered only by pushing a CalVer tag (v<YY.MM.MICRO>, see CLAUDE.md) that
+# points at a commit on master. It never
 # publishes to crates.io, never publishes the GitHub release (the result is a
 # draft), and holds no repository secret. Third-party actions are pinned by commit
 # SHA and the cargo-cyclonedx version is exact (`docs/release-pins.md`). Not run
@@ -56,15 +57,15 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: ./scripts/check-release-tag.sh "$TAG" >> "$GITHUB_OUTPUT"
-      # Every tag, dry runs included, must point at a commit on main. The
+      # Every tag, dry runs included, must point at a commit on master. The
       # workflow that runs is the one in the tagged commit, so this keeps a
       # branch-only edit of release.yml from ever holding the write and
       # attestation permissions below.
-      - name: The tagged commit is on main
+      - name: The tagged commit is on master
         run: |
           set -euo pipefail
-          git fetch --no-tags origin main
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          git fetch --no-tags origin master
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/master
 
   # Runner images are named, never `-latest`: the gnu binaries link the glibc of
   # the image they are built on, and ubuntu-latest is moving to a newer Ubuntu.
