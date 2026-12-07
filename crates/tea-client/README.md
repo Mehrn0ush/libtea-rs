@@ -58,6 +58,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `ListParams::default()` leaves every field unset and does not require the sort type to implement `Default`. `ListParams`, `Limits`, and `PageFollowLimits` are `#[non_exhaustive]`: build them from `default()` with the `with_*` setters. Pagination is caller-managed: copy `next_page_token` into `page_token` and keep the other fields. A local HTTP origin needs `DestinationPolicy::allow_origin` for that origin only.
 
+**Following pages and bulk fetches (Experimental).** Each list method has a `follow_` counterpart (`follow_query_products`, `follow_list_product_releases`, `follow_query_product_releases`, `follow_list_product_release_collections` and the four component ones) that returns a stream of `FollowedPage`s. It sends `next_page_token` back with the caller's other parameters, fetches one page at a time as the stream is polled, and stops at `PageFollowLimits` (32 pages and 10 000 items by default) or when the server repeats a token; the last page says why in `stop` (`PageFollowStop`). An error is yielded once and ends the stream. `get_products`, `get_product_releases`, `get_component_releases` and `get_latest_artifacts` fetch a list of ids concurrently, at most `Limits::max_in_flight` at a time and through the client's shared request limiter, and return one `Result` per id in the order of the ids, so one missing id does not hide the others. Collect them into `Result<Vec<_>, _>` to stop at the first error in input order instead. The snippet also uses `futures-util` (`TryStreamExt`).
+
+```rust,no_run
+use futures_util::TryStreamExt;
+use libtea_client::core::{ListParams, ProductId};
+use libtea_client::{Client, PageFollowLimits, PageFollowStop};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = Client::builder().build()?;
+    let service = client.service("https://api.example.com", "1.0.0")?;
+    let limits = PageFollowLimits::default().with_max_pages(10);
+    let pages: Vec<_> = service
+        .follow_query_products(&ListParams::default(), limits)
+        .try_collect()
+        .await?;
+    if pages.last().and_then(|page| page.stop.as_ref()) != Some(&PageFollowStop::Exhausted) {
+        eprintln!("stopped early: the list may be incomplete");
+    }
+    let ids: Vec<ProductId> = pages
+        .iter()
+        .flat_map(|page| page.page.results.iter().map(|product| product.uuid))
+        .collect();
+    for (id, product) in ids.iter().zip(service.get_products(&ids).await) {
+        match product {
+            Ok(product) => println!("{id}\t{}", product.name),
+            Err(error) => eprintln!("{id}: {error}"),
+        }
+    }
+    Ok(())
+}
+```
+
 Environment proxies (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) are honored by default. Through a proxy the DNS-based destination checks are **not** enforced, because the proxy resolves the hostname; `ClientBuilder::ignore_env_proxies(true)` connects directly and keeps them.
 
 A match on SHA-1 checksums only is `IntegrityOutcome::Weak`, not `Verified`, and the download fails unless `ClientBuilder::allow_weak_checksums(true)` is set.

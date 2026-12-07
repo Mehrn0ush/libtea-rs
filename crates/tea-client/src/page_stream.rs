@@ -5,6 +5,10 @@
 //! The primary API remains caller-managed [`libtea_core::ListParams`]: replace
 //! only `page_token` between calls. These helpers follow `next_page_token` with
 //! hard limits so a hostile or buggy server cannot force unbounded fetches.
+//!
+//! Each list method of [`crate::Service`] has a `follow_` counterpart (for
+//! example [`crate::Service::follow_query_products`]) that calls
+//! [`follow_pages`] with the fetch closure already written.
 
 use std::future::Future;
 use std::pin::Pin;
