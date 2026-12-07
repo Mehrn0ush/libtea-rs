@@ -42,6 +42,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+To reach a server from its domain alone, without a TEI or a known API base, `Client::connect_well_known` (**Experimental**) reads `https://{domain}/.well-known/tea`, tries the advertised endpoints in the order `Client::discover` uses, and returns a `Service` for the first one that answers a `GET /products?pageSize=1` probe. A `401` or `403` counts as an answer; a transport error, a timeout, a `5xx`, a `404` that is not a TEA error or a body that is not a product page moves on to the next endpoint, within `Limits::max_discovery_attempts`. The domain must be a valid TEI domain name.
+
+```rust,no_run
+use libtea_client::Client;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = Client::builder().build()?;
+    let service = client.connect_well_known("example.com").await?;
+    println!("{} v{}", service.root(), service.api_version());
+    Ok(())
+}
+```
+
 `ListParams::default()` leaves every field unset and does not require the sort type to implement `Default`. `ListParams`, `Limits`, and `PageFollowLimits` are `#[non_exhaustive]`: build them from `default()` with the `with_*` setters. Pagination is caller-managed: copy `next_page_token` into `page_token` and keep the other fields. A local HTTP origin needs `DestinationPolicy::allow_origin` for that origin only.
 
 Environment proxies (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) are honored by default. Through a proxy the DNS-based destination checks are **not** enforced, because the proxy resolves the hostname; `ClientBuilder::ignore_env_proxies(true)` connects directly and keeps them.

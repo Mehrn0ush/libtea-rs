@@ -8,7 +8,7 @@ libtea-cli             (commands, offline conformance report)
 
 `libtea-core` has no Tokio, reqwest, filesystem, or process-global state. Parsing and validation can be used by another HTTP stack.
 
-`libtea-client` owns the HTTP session, destination policy, token cache, and resource limits. `Service` is one versioned API base. `Client::discover` walks well-known endpoints and calls `/discovery` on each selected base.
+`libtea-client` owns the HTTP session, destination policy, token cache, and resource limits. `Service` is one versioned API base. `Client::discover` walks well-known endpoints and calls `/discovery` on each selected base. `Client::connect_well_known` (Experimental) walks the same endpoints for a bare domain, which has no TEI to send to `/discovery`, and returns the first base that answers `GET /products?pageSize=1` (`2xx` with a product page, `401`, `403`, or a TEA `404`); it fails over on the same non-answers as `discover`.
 
 `libtea conformance` (`crates/tea-cli/src/conformance.rs`) runs checks that do not contact a network and writes a JSON report. A passing report means the local checks passed. It does not certify a server. Until 0.1.8 these checks were the unpublished `libtea-conformance` crate.
 

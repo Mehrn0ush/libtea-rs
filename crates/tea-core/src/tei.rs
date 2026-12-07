@@ -96,7 +96,7 @@ impl Tei {
     /// `https://<domain>/.well-known/tea`, using the domain spelling as written.
     #[must_use]
     pub fn well_known_url(&self) -> String {
-        format!("https://{}/.well-known/tea", self.domain)
+        domain_well_known_url(&self.domain)
     }
 
     /// Build the `purl` TEI for `purl` under `domain`:
@@ -216,6 +216,38 @@ impl<'de> Deserialize<'de> for Tei {
         let value = String::deserialize(deserializer)?;
         Self::parse(&value).map_err(serde::de::Error::custom)
     }
+}
+
+/// `https://<domain>/.well-known/tea` for a bare domain name, the URL
+/// [`Tei::well_known_url`] builds for a TEI on that domain.
+///
+/// **Experimental:** may change in a 0.x minor release.
+///
+/// `domain` must pass the same checks as the domain of a TEI in
+/// [`Tei::parse`]: ASCII DNS labels of at most 63 octets, at most 253 octets
+/// in all, no port, no userinfo, no leading or trailing dot. The spelling is
+/// kept as written; it is not lowercased.
+///
+/// ```
+/// use libtea_core::{well_known_url_for_domain, Tei, TeiError};
+///
+/// let url = well_known_url_for_domain("products.example.com").unwrap();
+/// assert_eq!(url, "https://products.example.com/.well-known/tea");
+/// let tei = Tei::parse("tei://products.example.com/uuid/d4d9f54a-abcf-11ee-ac79-1a52914d44b1").unwrap();
+/// assert_eq!(url, tei.well_known_url());
+/// assert_eq!(well_known_url_for_domain("example.com:8443"), Err(TeiError::Domain));
+/// ```
+///
+/// # Errors
+///
+/// Returns [`TeiError::Domain`] when `domain` is not a valid TEI domain name.
+pub fn well_known_url_for_domain(domain: &str) -> Result<String, TeiError> {
+    validate_domain(domain)?;
+    Ok(domain_well_known_url(domain))
+}
+
+fn domain_well_known_url(domain: &str) -> String {
+    format!("https://{domain}/.well-known/tea")
 }
 
 fn validate_domain(domain: &str) -> Result<(), TeiError> {
@@ -531,5 +563,45 @@ mod tests {
             encoded,
             "tei%3A%2F%2Fproducts.example.com%2Fuuid%2F47f51950-b0e2-11f1-adc2-1a52914d44b2"
         );
+    }
+
+    #[test]
+    fn well_known_url_for_domain_applies_the_tei_domain_rules() {
+        assert_eq!(
+            well_known_url_for_domain("Example.com").unwrap(),
+            "https://Example.com/.well-known/tea"
+        );
+        let long_label = "a".repeat(64);
+        let long_name = [
+            "a".repeat(63),
+            "a".repeat(63),
+            "a".repeat(63),
+            "a".repeat(62),
+        ]
+        .join(".");
+        assert_eq!(long_name.len(), 254);
+        for domain in [
+            "",
+            "example.com.",
+            ".example.com",
+            "example..com",
+            "example.com:443",
+            "user@example.com",
+            "example.com/x",
+            "-example.com",
+            "example-.com",
+            "ex_ample.com",
+            "exämple.com",
+            long_label.as_str(),
+            long_name.as_str(),
+        ] {
+            assert_eq!(
+                well_known_url_for_domain(domain),
+                Err(TeiError::Domain),
+                "{domain:?}"
+            );
+            let as_tei = format!("tei://{domain}/uuid/d4d9f54a-abcf-11ee-ac79-1a52914d44b1");
+            assert!(Tei::parse(&as_tei).is_err(), "{domain:?}");
+        }
     }
 }
