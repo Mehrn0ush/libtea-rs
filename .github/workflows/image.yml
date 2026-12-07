@@ -61,9 +61,9 @@ jobs:
             echo "release $tag is a draft or a prerelease ($state)" >&2
             exit 1
           fi
-          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/master...$GITHUB_SHA" --jq .status)
           if [[ "$status" != "identical" && "$status" != "behind" ]]; then
-            echo "$GITHUB_SHA is not on main ($status)" >&2
+            echo "$GITHUB_SHA is not on master ($status)" >&2
             exit 1
           fi
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"

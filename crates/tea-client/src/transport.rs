@@ -474,7 +474,8 @@ impl ClientBuilder {
         self
     }
 
-    /// Allow the API key to be presented to token endpoints chosen by discovery.
+    /// Allow the API key to be presented to token endpoints chosen by discovery,
+    /// including servers in a resolved release opened with [`Client::open`].
     ///
     /// Leave this unset when the well-known document is not a trusted source of
     /// credential destinations.

@@ -279,8 +279,21 @@ impl Client {
     /// # Errors
     ///
     /// Returns an error when the selected base URL is not allowed.
+    /// Opening a discovered release does not authorize its origin to receive
+    /// the API key unless [`ClientBuilder::allow_discovered_credentials`] is set
+    /// or the caller has already selected that origin with [`Client::service`].
     pub fn open(&self, release: &ResolvedRelease) -> Result<Service, ClientError> {
-        self.service(&release.root_url, &release.api_version)
+        let root = libtea_core::parse_api_base(&release.root_url)?;
+        self.inner.policy.check_url(&root)?;
+        let version = if self.inner.supported.is_lenient() {
+            libtea_core::ApiVersion::parse_lenient(&release.api_version)?
+        } else {
+            libtea_core::ApiVersion::parse(&release.api_version)?
+        };
+        if self.inner.allow_discovered_credentials {
+            self.authorize_origin(&root)?;
+        }
+        Service::from_parts(self.clone(), root, version.as_str().to_owned())
     }
 
     async fn fetch_well_known(&self, url: &Url) -> Result<WellKnownDocument, ClientError> {

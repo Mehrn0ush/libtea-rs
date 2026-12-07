@@ -82,7 +82,7 @@ impl Fixture {
             std::fs::write(dir.join("data").join(name), value.to_string()).unwrap();
         };
         if let Some(branch) = branch {
-            data("repos_o_r_rules_branches_main", &branch);
+            data("repos_o_r_rules_branches_master", &branch);
         }
         if let Some(actions) = actions {
             data("repos_o_r_actions_permissions", &actions);
@@ -115,7 +115,7 @@ impl Fixture {
         );
         Command::new("bash")
             .arg(root().join("scripts/check-repo-settings.sh"))
-            .args(["o/r", "main"])
+            .args(["o/r", "master"])
             .env("PATH", path)
             .output()
             .unwrap()
@@ -139,7 +139,7 @@ const GOOD_BRANCH: [&str; 4] = [
     "deletion",
 ];
 const GOOD_TAG: [&str; 4] = ["creation", "update", "deletion", "non_fast_forward"];
-const RELEASE_TAGS: [&str; 2] = ["refs/tags/v*", "refs/tags/libs-v*"];
+const RELEASE_TAGS: [&str; 1] = ["refs/tags/v*"];
 
 #[test]
 fn complete_settings_pass() {
@@ -190,13 +190,13 @@ fn each_missing_setting_is_reported() {
                 &CHECKS,
             )),
             Some(tag_ruleset("active", &RELEASE_TAGS, &GOOD_TAG)),
-            "force pushes to main are not blocked",
+            "force pushes to master are not blocked",
         ),
         (
             "norules",
             Some(json!([])),
             Some(tag_ruleset("active", &RELEASE_TAGS, &GOOD_TAG)),
-            "no rules apply to main",
+            "no rules apply to master",
         ),
         (
             "notag",
@@ -215,12 +215,6 @@ fn each_missing_setting_is_reported() {
             Some(branch_rules(&GOOD_BRANCH, &CHECKS)),
             Some(tag_ruleset("active", &["refs/tags/release-*"], &GOOD_TAG)),
             "no active tag ruleset covers v*",
-        ),
-        (
-            "tagnolibs",
-            Some(branch_rules(&GOOD_BRANCH, &CHECKS)),
-            Some(tag_ruleset("active", &["refs/tags/v*"], &GOOD_TAG)),
-            "no active tag ruleset covers libs-v*",
         ),
         (
             "tagweak",

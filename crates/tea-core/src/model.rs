@@ -62,7 +62,7 @@ pub struct ComponentRef {
     /// Component UUID.
     pub uuid: ComponentId,
     /// Optional fixed component release.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<ComponentReleaseId>,
 }
 
@@ -76,20 +76,20 @@ pub struct ProductRelease {
     /// Parent product UUID.
     pub product: ProductId,
     /// Parent product name, when the server sends it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub product_name: Option<String>,
     /// Manufacturer version string. This is not SemVer.
     pub version: String,
     /// Creation time.
     pub created_date: TeaTimestamp,
     /// Release time, when present.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_date: Option<TeaTimestamp>,
     /// Whether the release is a pre-release.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pre_release: Option<bool>,
     /// Identifiers.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identifiers: Option<Vec<Identifier>>,
     /// Components in this release.
     pub components: Vec<ComponentRef>,
@@ -128,19 +128,19 @@ pub struct ReleaseDistribution {
     /// Distribution UUID.
     pub distribution_id: DistributionId,
     /// Description.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// Identifiers.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identifiers: Option<Vec<Identifier>>,
     /// External download URL. A TEA access token is not sent here.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// External signature URL. A TEA access token is not sent here.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature_url: Option<String>,
     /// Checksums of the distribution bytes, not the signature.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksums: Option<Vec<Checksum>>,
 }
 
@@ -154,23 +154,23 @@ pub struct ComponentRelease {
     /// Parent component UUID.
     pub component: ComponentId,
     /// Parent component name, when present.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub component_name: Option<String>,
     /// Manufacturer version string.
     pub version: String,
     /// Creation time.
     pub created_date: TeaTimestamp,
     /// Release time, when present.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_date: Option<TeaTimestamp>,
     /// Whether the release is a pre-release.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pre_release: Option<bool>,
     /// Identifiers.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identifiers: Option<Vec<Identifier>>,
     /// Distributions.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distributions: Option<Vec<ReleaseDistribution>>,
 }
 
@@ -194,7 +194,7 @@ pub struct CollectionUpdateReason {
     #[serde(rename = "type")]
     pub reason_type: CollectionUpdateReasonType,
     /// Free-text comment. Clients must not interpret this programmatically.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
 }
 
@@ -206,16 +206,16 @@ pub struct ArtifactFormat {
     /// Media type. Unique within the revision.
     pub media_type: String,
     /// Description.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// External content URL. When set, clients retrieve content from it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// External detached-signature URL.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature_url: Option<String>,
     /// Checksums of the content bytes after HTTP content coding is removed.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksums: Option<Vec<Checksum>>,
 }
 
@@ -255,7 +255,7 @@ pub struct Artifact {
     /// Revision number, starting at 1.
     pub version: u64,
     /// Human-readable name.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// Artifact type.
     #[serde(rename = "type")]
@@ -263,7 +263,7 @@ pub struct Artifact {
     /// Creation time of this revision.
     pub created_date: TeaTimestamp,
     /// Distributions this revision applies to. Absent means all distributions.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distribution_ids: Option<Vec<DistributionId>>,
     /// Available formats.
     pub formats: Vec<ArtifactFormat>,
@@ -354,7 +354,7 @@ pub struct Page<T> {
     /// Whether another page exists.
     pub has_next: bool,
     /// Opaque continuation token. Clients copy it verbatim into the next request.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_page_token: Option<String>,
     /// Page contents.
     pub results: Vec<T>,
@@ -383,7 +383,7 @@ pub struct TeaErrorBody {
     /// Machine-readable error code.
     pub error: TeaErrorCode,
     /// Human-readable diagnostic text. Not a programmatic contract.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
 }
 
@@ -405,10 +405,10 @@ pub struct TokenErrorBody {
     /// OAuth error code.
     pub error: String,
     /// Optional description.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_description: Option<String>,
     /// Optional URI.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_uri: Option<String>,
 }
 
@@ -421,10 +421,10 @@ pub struct TokenResponse {
     /// Must be `Bearer` for TEA resource access.
     pub token_type: String,
     /// Lifetime in seconds, when the server sends it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_in: Option<u64>,
     /// Granted scope, when present.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
 }
 
@@ -457,7 +457,7 @@ pub struct CleSupportDefinition {
     /// Description.
     pub description: String,
     /// Optional URL.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }
 
@@ -466,7 +466,7 @@ pub struct CleSupportDefinition {
 #[non_exhaustive]
 pub struct CleDefinitions {
     /// Support definitions.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub support: Option<Vec<CleSupportDefinition>>,
 }
 
@@ -485,34 +485,34 @@ pub struct CleEvent {
     /// Publication time.
     pub published: TeaTimestamp,
     /// Version.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// Version specifiers.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub versions: Option<Vec<CleVersionSpecifier>>,
     /// Support id.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub support_id: Option<String>,
     /// License.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub license: Option<String>,
     /// Superseding version.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub superseded_by_version: Option<String>,
     /// Identifiers.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identifiers: Option<Vec<Identifier>>,
     /// Related event id.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_id: Option<i64>,
     /// Reason.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// Description.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// References.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub references: Option<Vec<String>>,
 }
 
@@ -521,10 +521,10 @@ pub struct CleEvent {
 #[non_exhaustive]
 pub struct CleVersionSpecifier {
     /// Exact version.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// Version range.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<String>,
 }
 
@@ -535,8 +535,322 @@ pub struct Cle {
     /// Events.
     pub events: Vec<CleEvent>,
     /// Definitions.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definitions: Option<CleDefinitions>,
+}
+
+// Constructors.
+//
+// The structs are `#[non_exhaustive]`, so code outside this crate cannot use
+// struct literals. Each `new` takes the fields the schema requires; optional
+// fields start as `None` and are public, so a server, an adapter or a test
+// double sets them afterwards. A new optional field never breaks these
+// signatures.
+
+impl Identifier {
+    /// An identifier of type `id_type`.
+    #[must_use]
+    pub fn new(id_type: IdentifierType, id_value: impl Into<String>) -> Self {
+        Self {
+            id_type,
+            id_value: id_value.into(),
+        }
+    }
+}
+
+impl Product {
+    /// A product.
+    ///
+    /// ```
+    /// use libtea_core::enums::IdentifierType;
+    /// use libtea_core::{Identifier, Product, ProductId};
+    /// use uuid::Uuid;
+    ///
+    /// let product = Product::new(
+    ///     ProductId::from_uuid(Uuid::nil()),
+    ///     "Apache Log4j 2",
+    ///     vec![Identifier::new(IdentifierType::Purl, "pkg:maven/org.apache.logging.log4j/log4j-api")],
+    /// );
+    /// let json = serde_json::to_value(&product).unwrap();
+    /// assert_eq!(json["identifiers"][0]["idType"], "PURL");
+    /// ```
+    #[must_use]
+    pub fn new(uuid: ProductId, name: impl Into<String>, identifiers: Vec<Identifier>) -> Self {
+        Self {
+            uuid,
+            name: name.into(),
+            identifiers,
+        }
+    }
+}
+
+impl ComponentRef {
+    /// A reference to a component, optionally pinned to one of its releases.
+    #[must_use]
+    pub fn new(uuid: ComponentId, release: Option<ComponentReleaseId>) -> Self {
+        Self { uuid, release }
+    }
+}
+
+impl ProductRelease {
+    /// A product release. `product_name`, `release_date`, `pre_release` and
+    /// `identifiers` start as `None`.
+    #[must_use]
+    pub fn new(
+        uuid: ProductReleaseId,
+        product: ProductId,
+        version: impl Into<String>,
+        created_date: TeaTimestamp,
+        components: Vec<ComponentRef>,
+    ) -> Self {
+        Self {
+            uuid,
+            product,
+            product_name: None,
+            version: version.into(),
+            created_date,
+            release_date: None,
+            pre_release: None,
+            identifiers: None,
+            components,
+        }
+    }
+}
+
+impl ProductReleaseWithCollection {
+    /// A product release with its latest collection.
+    #[must_use]
+    pub fn new(release: ProductRelease, latest_collection: Collection) -> Self {
+        Self {
+            release,
+            latest_collection,
+        }
+    }
+}
+
+impl Component {
+    /// A component.
+    #[must_use]
+    pub fn new(uuid: ComponentId, name: impl Into<String>, identifiers: Vec<Identifier>) -> Self {
+        Self {
+            uuid,
+            name: name.into(),
+            identifiers,
+        }
+    }
+}
+
+impl ReleaseDistribution {
+    /// A distribution. Every other field starts as `None`.
+    #[must_use]
+    pub fn new(distribution_id: DistributionId) -> Self {
+        Self {
+            distribution_id,
+            description: None,
+            identifiers: None,
+            url: None,
+            signature_url: None,
+            checksums: None,
+        }
+    }
+}
+
+impl ComponentRelease {
+    /// A component release. `component_name`, `release_date`, `pre_release`,
+    /// `identifiers` and `distributions` start as `None`.
+    #[must_use]
+    pub fn new(
+        uuid: ComponentReleaseId,
+        component: ComponentId,
+        version: impl Into<String>,
+        created_date: TeaTimestamp,
+    ) -> Self {
+        Self {
+            uuid,
+            component,
+            component_name: None,
+            version: version.into(),
+            created_date,
+            release_date: None,
+            pre_release: None,
+            identifiers: None,
+            distributions: None,
+        }
+    }
+}
+
+impl ComponentReleaseWithCollection {
+    /// A component release with its latest collection.
+    #[must_use]
+    pub fn new(release: ComponentRelease, latest_collection: Collection) -> Self {
+        Self {
+            release,
+            latest_collection,
+        }
+    }
+}
+
+impl CollectionUpdateReason {
+    /// An update reason without a comment.
+    #[must_use]
+    pub fn new(reason_type: CollectionUpdateReasonType) -> Self {
+        Self {
+            reason_type,
+            comment: None,
+        }
+    }
+}
+
+impl ArtifactFormat {
+    /// A format of `media_type`. `description`, `url`, `signature_url` and
+    /// `checksums` start as `None`; [`ArtifactFormat::validate`] requires
+    /// checksums once `url` is set.
+    #[must_use]
+    pub fn new(media_type: impl Into<String>) -> Self {
+        Self {
+            media_type: media_type.into(),
+            description: None,
+            url: None,
+            signature_url: None,
+            checksums: None,
+        }
+    }
+}
+
+impl Artifact {
+    /// An artifact revision. `name` and `distribution_ids` start as `None`.
+    /// Not validated; call [`Artifact::validate`] before serving it.
+    #[must_use]
+    pub fn new(
+        uuid: ArtifactId,
+        version: u64,
+        artifact_type: ArtifactType,
+        created_date: TeaTimestamp,
+        formats: Vec<ArtifactFormat>,
+    ) -> Self {
+        Self {
+            uuid,
+            version,
+            name: None,
+            artifact_type,
+            created_date,
+            distribution_ids: None,
+            formats,
+        }
+    }
+}
+
+impl Collection {
+    /// A collection version. Not validated; call [`Collection::validate`]
+    /// before serving it.
+    #[must_use]
+    pub fn new(
+        uuid: CollectionId,
+        version: u64,
+        created_date: TeaTimestamp,
+        belongs_to: CollectionOwner,
+        update_reason: CollectionUpdateReason,
+        artifacts: Vec<Artifact>,
+    ) -> Self {
+        Self {
+            uuid,
+            version,
+            created_date,
+            belongs_to,
+            update_reason,
+            artifacts,
+        }
+    }
+}
+
+impl TeaErrorBody {
+    /// An error body without a message.
+    #[must_use]
+    pub fn new(error: TeaErrorCode) -> Self {
+        Self {
+            error,
+            message: None,
+        }
+    }
+}
+
+impl CleSupportDefinition {
+    /// A support definition without a URL.
+    #[must_use]
+    pub fn new(id: impl Into<String>, description: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            description: description.into(),
+            url: None,
+        }
+    }
+}
+
+impl CleDefinitions {
+    /// A definition block.
+    #[must_use]
+    pub fn new(support: Option<Vec<CleSupportDefinition>>) -> Self {
+        Self { support }
+    }
+}
+
+impl CleEvent {
+    /// A CLE event. Every optional field starts as `None`.
+    #[must_use]
+    pub fn new(
+        id: i64,
+        event_type: CleEventType,
+        effective: TeaTimestamp,
+        published: TeaTimestamp,
+    ) -> Self {
+        Self {
+            id,
+            event_type,
+            effective,
+            published,
+            version: None,
+            versions: None,
+            support_id: None,
+            license: None,
+            superseded_by_version: None,
+            identifiers: None,
+            event_id: None,
+            reason: None,
+            description: None,
+            references: None,
+        }
+    }
+}
+
+impl CleVersionSpecifier {
+    /// A specifier for one exact version.
+    #[must_use]
+    pub fn version(version: impl Into<String>) -> Self {
+        Self {
+            version: Some(version.into()),
+            range: None,
+        }
+    }
+
+    /// A specifier for a version range (`vers:`).
+    #[must_use]
+    pub fn range(range: impl Into<String>) -> Self {
+        Self {
+            version: None,
+            range: Some(range.into()),
+        }
+    }
+}
+
+impl Cle {
+    /// A CLE projection without definitions.
+    #[must_use]
+    pub fn new(events: Vec<CleEvent>) -> Self {
+        Self {
+            events,
+            definitions: None,
+        }
+    }
 }
 
 /// Compliance document type re-export helper for callers building identifiers.

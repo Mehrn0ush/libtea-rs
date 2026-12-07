@@ -99,6 +99,32 @@ impl Tei {
         format!("https://{}/.well-known/tea", self.domain)
     }
 
+    /// Build the `purl` TEI for `purl` under `domain`:
+    /// `tei://<domain>/purl/<PURL as unpadded Base64URL>`.
+    ///
+    /// **Experimental:** may change in a 0.x minor release.
+    ///
+    /// The PURL is encoded as given. The specification asks publishers to
+    /// encode the canonical form, so pass `purl.canonical()` parsed back when
+    /// the input may not be canonical.
+    ///
+    /// ```
+    /// use libtea_core::{Purl, Tei};
+    ///
+    /// let purl = Purl::parse("pkg:maven/commons-io/commons-io@2.22.0").unwrap();
+    /// let tei = Tei::from_purl("example.com", &purl).unwrap();
+    /// assert_eq!(tei.as_str(), "tei://example.com/purl/cGtnOm1hdmVuL2NvbW1vbnMtaW8vY29tbW9ucy1pb0AyLjIyLjA");
+    /// assert_eq!(tei.purl().unwrap().unwrap(), purl);
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `domain` is not a valid TEI domain name.
+    pub fn from_purl(domain: &str, purl: &crate::purl::Purl) -> Result<Self, TeiError> {
+        let identifier = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(purl.as_str());
+        Self::parse(&format!("tei://{domain}/purl/{identifier}"))
+    }
+
     /// The Package URL inside a `purl` TEI, or `None` for any other TEI type.
     ///
     /// **Experimental:** may change in a 0.x minor release.

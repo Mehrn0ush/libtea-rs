@@ -1,13 +1,13 @@
 name: Repository settings
 
 # Reports when the settings the release process depends on are missing: a ruleset
-# for main (pull request, required CI checks, no force push or deletion) and a
+# for master (pull request, required CI checks, no force push or deletion) and a
 # tag ruleset for v*. It changes nothing and cannot protect anything itself; the
 # rulesets do. See docs/release-checklist.md.
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   schedule:
     - cron: "41 5 * * 1"
   workflow_dispatch:
@@ -30,4 +30,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-        run: ./scripts/check-repo-settings.sh "$REPO" main
+        run: ./scripts/check-repo-settings.sh "$REPO" master

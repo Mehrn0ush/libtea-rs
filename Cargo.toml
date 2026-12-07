@@ -9,16 +9,19 @@ members = [
 exclude = ["fuzz"]
 
 [workspace.package]
+# CalVer YY.MM.MICRO (sbomify ADR-0002), shared by every published crate and the
+# `v<version>` release tag. See CLAUDE.md.
+version = "26.12.0"
 edition = "2021"
 license = "Apache-2.0"
 rust-version = "1.89"
 repository = "https://github.com/Mehrn0ush/libtea-rs"
 
 [workspace.dependencies]
-libtea-core = { version = "0.2.1", path = "crates/tea-core" }
-libtea-client = { version = "0.2.0", path = "crates/tea-client" }
+libtea-core = { version = "26.12.0", path = "crates/tea-core" }
+libtea-client = { version = "26.12.0", path = "crates/tea-client" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 thiserror = "2"
 # Plain caret ranges: no caps and no exact pins. The MSRV (1.89) is the
 # highest rust-version among the resolved dependencies (uuid 1.29).

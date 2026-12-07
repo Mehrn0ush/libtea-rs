@@ -46,8 +46,11 @@ fn check_tag(tag: &str) -> Output {
 }
 
 #[test]
-fn the_tag_must_match_the_cli_version_and_a_strict_shape() {
-    let version = std::fs::read_to_string(root().join("crates/tea-cli/Cargo.toml"))
+fn the_tag_must_match_the_workspace_calver_version_and_a_strict_shape() {
+    let manifest = std::fs::read_to_string(root().join("Cargo.toml")).unwrap();
+    let version = manifest
+        .split("[workspace.package]")
+        .nth(1)
         .unwrap()
         .lines()
         .find_map(|l| {
@@ -56,6 +59,24 @@ fn the_tag_must_match_the_cli_version_and_a_strict_shape() {
         })
         .unwrap()
         .to_owned();
+    // CalVer YY.MM.MICRO with an unpadded month (ADR-0002).
+    let parts: Vec<u32> = version.split('.').map(|p| p.parse().unwrap()).collect();
+    assert_eq!(parts.len(), 3, "{version}");
+    assert!((1..=12).contains(&parts[1]), "{version}");
+    assert!(
+        !version.split('.').nth(1).unwrap().starts_with('0'),
+        "{version}"
+    );
+    for crate_dir in ["tea-core", "tea-client", "tea-cli"] {
+        let crate_manifest =
+            std::fs::read_to_string(root().join(format!("crates/{crate_dir}/Cargo.toml"))).unwrap();
+        assert!(
+            crate_manifest
+                .lines()
+                .any(|l| l == "version.workspace = true"),
+            "{crate_dir} must inherit the workspace version"
+        );
+    }
 
     let real = check_tag(&format!("v{version}"));
     assert!(real.status.success());
@@ -74,6 +95,12 @@ fn the_tag_must_match_the_cli_version_and_a_strict_shape() {
 
     for bad in [
         "v9.9.9".to_owned(),
+        "v0.2.3".to_owned(),
+        "v26.07.0".to_owned(),
+        "v26.13.0".to_owned(),
+        "v26.0.0".to_owned(),
+        "v26.12.01".to_owned(),
+        "v2026.12.0".to_owned(),
         version.clone(),
         format!("V{version}"),
         format!("v{version}-"),

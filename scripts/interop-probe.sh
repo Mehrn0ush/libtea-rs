@@ -79,9 +79,16 @@ fi
 [[ -x "$CLI_BIN" ]] || die "CLI binary not found or not executable"
 
 # Read the version from the manifest: no cargo is needed (or allowed) here.
-CLIENT_VERSION="$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$ROOT/crates/tea-client/Cargo.toml" | head -n 1)"
+# libtea-client inherits the CalVer workspace version ([workspace.package] in
+# the root Cargo.toml).
+grep -qx 'version.workspace = true' "$ROOT/crates/tea-client/Cargo.toml" ||
+  die "crates/tea-client/Cargo.toml does not inherit the workspace version"
+CLIENT_VERSION="$(awk '
+  /^\[/ { in_pkg = ($0 == "[workspace.package]"); next }
+  in_pkg && /^version[[:space:]]*=/ { sub(/^version[[:space:]]*=[[:space:]]*"/, ""); sub(/".*$/, ""); print; exit }
+' "$ROOT/Cargo.toml")"
 [[ "$CLIENT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]*)?$ ]] ||
-  die "could not read the libtea-client version from crates/tea-client/Cargo.toml"
+  die "could not read the workspace version from Cargo.toml"
 
 SPEC_JSON="$("$CLI_BIN" spec --json)" || die "\`libtea spec --json\` failed"
 SPEC_COMMIT="$(printf '%s' "$SPEC_JSON" | python3 -I -c '

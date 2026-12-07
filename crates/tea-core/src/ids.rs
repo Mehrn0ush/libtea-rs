@@ -37,10 +37,31 @@ impl TeaUuid {
         Ok(Self(parsed))
     }
 
+    /// Wrap a UUID. Every [`Uuid`] has a canonical lowercase hyphenated form, so
+    /// this cannot fail.
+    ///
+    /// ```
+    /// use libtea_core::TeaUuid;
+    /// use uuid::Uuid;
+    ///
+    /// let id = TeaUuid::from_uuid(Uuid::nil());
+    /// assert_eq!(id.to_string(), "00000000-0000-0000-0000-000000000000");
+    /// ```
+    #[must_use]
+    pub fn from_uuid(uuid: Uuid) -> Self {
+        Self(uuid)
+    }
+
     /// Borrow the underlying UUID.
     #[must_use]
     pub fn as_uuid(&self) -> &Uuid {
         &self.0
+    }
+}
+
+impl From<Uuid> for TeaUuid {
+    fn from(uuid: Uuid) -> Self {
+        Self(uuid)
     }
 }
 
@@ -86,6 +107,12 @@ macro_rules! id_newtype {
                 Self(uuid)
             }
 
+            /// Wrap a UUID, for example one a server generated. Never fails.
+            #[must_use]
+            pub fn from_uuid(uuid: Uuid) -> Self {
+                Self(TeaUuid::from_uuid(uuid))
+            }
+
             /// Borrow the inner UUID.
             #[must_use]
             pub fn as_tea_uuid(&self) -> &TeaUuid {
@@ -96,6 +123,12 @@ macro_rules! id_newtype {
         impl fmt::Display for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 self.0.fmt(f)
+            }
+        }
+
+        impl From<Uuid> for $name {
+            fn from(uuid: Uuid) -> Self {
+                Self::from_uuid(uuid)
             }
         }
     };

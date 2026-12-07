@@ -758,14 +758,14 @@ fn release_tag_flows_through_env_and_the_validator() {
 }
 
 #[test]
-fn every_release_tag_must_be_on_main_dry_runs_included() {
+fn every_release_tag_must_be_on_master_dry_runs_included() {
     let jobs = jobs_of(&release());
     let meta = steps_of(&job(&jobs, "meta").raw);
     let on_main = meta
         .iter()
         .find(|s| s.run.contains("merge-base --is-ancestor"))
-        .expect("a step checks that the tagged commit is on main");
-    assert!(on_main.run.contains("origin/main") && on_main.run.contains("$GITHUB_SHA"));
+        .expect("a step checks that the tagged commit is on master");
+    assert!(on_main.run.contains("origin/master") && on_main.run.contains("$GITHUB_SHA"));
     // No condition: the check runs for dry-run tags too.
     assert!(
         !on_main.run.contains("DRY_RUN") && !on_main.run.contains("if "),

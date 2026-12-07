@@ -34,7 +34,7 @@ pub(crate) async fn inspect(options: InspectOptions) -> anyhow::Result<()> {
     let client = builder.build()?;
     let releases = client.discover(&tei).await?;
     let resolved = super::sync::select_release(&releases, options.product_release.as_deref())?;
-    let service = client.service(&resolved.root_url, &resolved.api_version)?;
+    let service = client.open(&resolved)?;
     let release = service
         .get_product_release(resolved.product_release)
         .await?;

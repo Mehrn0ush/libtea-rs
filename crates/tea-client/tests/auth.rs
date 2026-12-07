@@ -17,6 +17,76 @@ const PRODUCT_ID: &str = "2ff3ae7c-8eab-4e0b-9b8b-1a0c4c4c1c2d";
 const KEY_ID: &str = "id:ent";
 const KEY_SECRET: &str = "p@ss:word";
 
+#[tokio::test]
+async fn opening_a_discovered_server_requires_credential_opt_in() {
+    for allow in [false, true] {
+        let discovery = MockServer::start().await;
+        let destination = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/.well-known/tea"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "schemaVersion": 1,
+                "endpoints": [{"url": discovery.uri(), "versions": ["1.0.0"]}]
+            })))
+            .mount(&discovery)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/v1.0.0/discovery"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!([{
+                    "productReleaseUuid": PRODUCT_ID,
+                    "servers": [{"rootUrl": destination.uri(), "versions": ["1.0.0"]}]
+                }])),
+            )
+            .mount(&discovery)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(format!("/v1.0.0/product/{PRODUCT_ID}")))
+            .respond_with(challenge())
+            .mount(&destination)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/v1.0.0/token"))
+            .and(header("authorization", basic_header(KEY_ID, KEY_SECRET)))
+            .respond_with(
+                ResponseTemplate::new(401)
+                    .set_body_json(serde_json::json!({"error":"invalid_client"})),
+            )
+            .expect(u64::from(allow))
+            .mount(&destination)
+            .await;
+        let policy = DestinationPolicy::allow_origin(&Url::parse(&discovery.uri()).unwrap())
+            .unwrap()
+            .and_allow(&Url::parse(&destination.uri()).unwrap())
+            .unwrap();
+        let client = Client::builder()
+            .limits(limits())
+            .destination_policy(policy)
+            .ignore_env_proxies(true)
+            .api_key(ApiKey::new(KEY_ID, KEY_SECRET))
+            .allow_discovered_credentials(allow)
+            .well_known_fetch_url(
+                Url::parse(&format!("{}/.well-known/tea", discovery.uri())).unwrap(),
+            )
+            .build()
+            .unwrap();
+        let tei = Tei::parse(&format!("tei://example.com/uuid/{PRODUCT_ID}")).unwrap();
+        let releases = client.discover(&tei).await.unwrap();
+        let error = client
+            .open(&releases[0])
+            .unwrap()
+            .get_product(ProductId::parse(PRODUCT_ID).unwrap())
+            .await
+            .unwrap_err();
+        if allow {
+            assert!(matches!(error, ClientError::Token { .. }));
+        } else {
+            assert!(matches!(error, ClientError::AuthenticationRequired));
+        }
+        destination.verify().await;
+    }
+}
+
 fn limits() -> Limits {
     Limits::default()
         .with_initial_backoff(Duration::ZERO)

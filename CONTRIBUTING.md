@@ -55,8 +55,12 @@ for the right reason.
   exit codes, workflow policy).
 - **Merge commits only.** Pull requests are merged with a merge commit, not
   squashed or rebased, so reviewed commits land unchanged.
-- **Public API.** `libtea-core` and `libtea-client` follow SemVer from 0.1.0
-  (with the experimental items listed in the changelog). Add `#[non_exhaustive]`
+- **Versions.** Every crate shares one CalVer version, `YY.MM.MICRO` (month not
+  zero-padded), set in the root `Cargo.toml` and tagged `v<version>` on
+  `master` (sbomify ADR-0002; see `CLAUDE.md` and `docs/release-checklist.md`).
+  The version carries no compatibility contract: breaking changes to
+  `libtea-core` and `libtea-client` are flagged as **breaking** in
+  `CHANGELOG.md`, and Experimental items are listed there. Add `#[non_exhaustive]`
   guards for new public types; `scripts/check-non-exhaustive-guards.sh` checks
   them.
 - **Changelog.** User-visible changes get a line in `CHANGELOG.md`.
