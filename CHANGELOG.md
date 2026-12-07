@@ -6,6 +6,8 @@ From the release after 0.2.x, every crate shares one CalVer version, `YY.MM.MICR
 
 ## Unreleased
 
+- Updated BLAKE3 to 1.8.9 in the workspace and fuzz lockfiles, fixing AVX2/AVX-512 assembly overreads and preserving identical hashes.
+
 - **Versioning (all crates): CalVer.** The workspace moves to the sbomify CalVer scheme, `YY.MM.MICRO` (ADR-0002): one version in `[workspace.package]` of the root `Cargo.toml`, inherited by `libtea-core`, `libtea-client` and `libtea-cli`, which are released together under one `v<version>` tag. `libs-v*` tags are retired. The version is `26.12.0`; the release PR sets it to the release month. `scripts/check-release-tag.sh` checks the tag against the workspace version and rejects tags that are not CalVer. Users who require `libtea-core = "0.2"` must change the requirement for the first CalVer release, because Cargo's `^0.2` never selects `26.x`.
 
 - Repository (not part of any crate): the default branch of sbomify/libtea-rs is `master`. `release.yml` (the tagged commit must be on it), `image.yml`, `codeql.yml`, `scorecard.yml`, `repo-settings.yml` and `scripts/check-repo-settings.sh` checked `main`, which does not exist there, so a release tag could never pass the release workflow's first job; they now use `master`. `check-repo-settings.sh` no longer asks for a `libs-v*` tag ruleset. New `CLAUDE.md` records the repository's practices, the versioning scheme and the build, lint and test commands.
