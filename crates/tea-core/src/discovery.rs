@@ -4,7 +4,7 @@
 //! `schemaVersion` 1, non-empty endpoint lists, absolute base URLs, and
 //! SemVer versions. Priority omitted on the wire becomes `1`.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize, Serializer};
 use url::Url;
 
 use crate::error::{ModelError, PolicyError};
@@ -204,6 +204,178 @@ impl DiscoveryInfo {
             })
             .collect();
         select_endpoints(&view, supported)
+    }
+}
+
+impl WellKnownDocument {
+    /// A schema version 1 document, for a server that publishes `.well-known/tea`.
+    ///
+    /// Serializing it gives the wire form, which [`Self::parse`] reads back.
+    ///
+    /// ```
+    /// use libtea_core::discovery::WellKnownEndpoint;
+    /// use libtea_core::{ApiVersion, WellKnownDocument};
+    ///
+    /// let endpoint =
+    ///     WellKnownEndpoint::new("https://tea.example.com", vec![ApiVersion::parse("1.0.0").unwrap()]).unwrap();
+    /// let doc = WellKnownDocument::new(vec![endpoint]).unwrap();
+    /// let json = serde_json::to_vec(&doc).unwrap();
+    /// assert_eq!(WellKnownDocument::parse(&json).unwrap(), doc);
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `endpoints` is empty.
+    pub fn new(endpoints: Vec<WellKnownEndpoint>) -> Result<Self, ModelError> {
+        if endpoints.is_empty() {
+            return Err(ModelError::Invalid(
+                "well-known endpoints must not be empty".into(),
+            ));
+        }
+        Ok(Self { endpoints })
+    }
+}
+
+impl WellKnownEndpoint {
+    /// An endpoint with the default priority (`1`). Set `priority` afterwards
+    /// with [`OrderedPriority::parse`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `url` is not an API base the well-known schema
+    /// allows, or `versions` is empty.
+    pub fn new(url: impl Into<String>, versions: Vec<ApiVersion>) -> Result<Self, ModelError> {
+        let url = url.into();
+        validate_base(&url)?;
+        if versions.is_empty() {
+            return Err(ModelError::Invalid("versions must not be empty".into()));
+        }
+        Ok(Self {
+            url,
+            versions,
+            priority: OrderedPriority::default_priority(),
+        })
+    }
+}
+
+impl DiscoveryServer {
+    /// A `servers[]` entry with the default priority (`1`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `root_url` is not a valid API root or `versions` is empty.
+    pub fn new(root_url: impl Into<String>, versions: Vec<ApiVersion>) -> Result<Self, ModelError> {
+        let root_url = root_url.into();
+        validate_base(&root_url)?;
+        if versions.is_empty() {
+            return Err(ModelError::Invalid("versions must not be empty".into()));
+        }
+        Ok(Self {
+            root_url,
+            versions,
+            priority: OrderedPriority::default_priority(),
+        })
+    }
+}
+
+impl DiscoveryInfo {
+    /// One `/discovery` result, for a server that answers discovery.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `servers` is empty.
+    pub fn new(
+        product_release: ProductReleaseId,
+        servers: Vec<DiscoveryServer>,
+    ) -> Result<Self, ModelError> {
+        if servers.is_empty() {
+            return Err(ModelError::Invalid(
+                "discovery servers must not be empty".into(),
+            ));
+        }
+        Ok(Self {
+            product_release,
+            servers,
+        })
+    }
+}
+
+// Serialization writes the wire form: `schemaVersion` 1, camelCase names,
+// versions as advertised and the effective priority as a number.
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WellKnownOut<'a> {
+    schema_version: u8,
+    endpoints: &'a [WellKnownEndpoint],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EndpointOut<'a> {
+    url: &'a str,
+    versions: Vec<&'a str>,
+    priority: f64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DiscoveryOut<'a> {
+    product_release_uuid: &'a ProductReleaseId,
+    servers: &'a [DiscoveryServer],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ServerOut<'a> {
+    root_url: &'a str,
+    versions: Vec<&'a str>,
+    priority: f64,
+}
+
+fn version_strs(versions: &[ApiVersion]) -> Vec<&str> {
+    versions.iter().map(ApiVersion::as_str).collect()
+}
+
+impl Serialize for WellKnownDocument {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        WellKnownOut {
+            schema_version: 1,
+            endpoints: &self.endpoints,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl Serialize for WellKnownEndpoint {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        EndpointOut {
+            url: &self.url,
+            versions: version_strs(&self.versions),
+            priority: self.priority.get(),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl Serialize for DiscoveryInfo {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        DiscoveryOut {
+            product_release_uuid: &self.product_release,
+            servers: &self.servers,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl Serialize for DiscoveryServer {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        ServerOut {
+            root_url: &self.root_url,
+            versions: version_strs(&self.versions),
+            priority: self.priority.get(),
+        }
+        .serialize(serializer)
     }
 }
 

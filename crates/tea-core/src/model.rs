@@ -539,6 +539,320 @@ pub struct Cle {
     pub definitions: Option<CleDefinitions>,
 }
 
+// Constructors.
+//
+// The structs are `#[non_exhaustive]`, so code outside this crate cannot use
+// struct literals. Each `new` takes the fields the schema requires; optional
+// fields start as `None` and are public, so a server, an adapter or a test
+// double sets them afterwards. A new optional field never breaks these
+// signatures.
+
+impl Identifier {
+    /// An identifier of type `id_type`.
+    #[must_use]
+    pub fn new(id_type: IdentifierType, id_value: impl Into<String>) -> Self {
+        Self {
+            id_type,
+            id_value: id_value.into(),
+        }
+    }
+}
+
+impl Product {
+    /// A product.
+    ///
+    /// ```
+    /// use libtea_core::enums::IdentifierType;
+    /// use libtea_core::{Identifier, Product, ProductId};
+    /// use uuid::Uuid;
+    ///
+    /// let product = Product::new(
+    ///     ProductId::from_uuid(Uuid::nil()),
+    ///     "Apache Log4j 2",
+    ///     vec![Identifier::new(IdentifierType::Purl, "pkg:maven/org.apache.logging.log4j/log4j-api")],
+    /// );
+    /// let json = serde_json::to_value(&product).unwrap();
+    /// assert_eq!(json["identifiers"][0]["idType"], "PURL");
+    /// ```
+    #[must_use]
+    pub fn new(uuid: ProductId, name: impl Into<String>, identifiers: Vec<Identifier>) -> Self {
+        Self {
+            uuid,
+            name: name.into(),
+            identifiers,
+        }
+    }
+}
+
+impl ComponentRef {
+    /// A reference to a component, optionally pinned to one of its releases.
+    #[must_use]
+    pub fn new(uuid: ComponentId, release: Option<ComponentReleaseId>) -> Self {
+        Self { uuid, release }
+    }
+}
+
+impl ProductRelease {
+    /// A product release. `product_name`, `release_date`, `pre_release` and
+    /// `identifiers` start as `None`.
+    #[must_use]
+    pub fn new(
+        uuid: ProductReleaseId,
+        product: ProductId,
+        version: impl Into<String>,
+        created_date: TeaTimestamp,
+        components: Vec<ComponentRef>,
+    ) -> Self {
+        Self {
+            uuid,
+            product,
+            product_name: None,
+            version: version.into(),
+            created_date,
+            release_date: None,
+            pre_release: None,
+            identifiers: None,
+            components,
+        }
+    }
+}
+
+impl ProductReleaseWithCollection {
+    /// A product release with its latest collection.
+    #[must_use]
+    pub fn new(release: ProductRelease, latest_collection: Collection) -> Self {
+        Self {
+            release,
+            latest_collection,
+        }
+    }
+}
+
+impl Component {
+    /// A component.
+    #[must_use]
+    pub fn new(uuid: ComponentId, name: impl Into<String>, identifiers: Vec<Identifier>) -> Self {
+        Self {
+            uuid,
+            name: name.into(),
+            identifiers,
+        }
+    }
+}
+
+impl ReleaseDistribution {
+    /// A distribution. Every other field starts as `None`.
+    #[must_use]
+    pub fn new(distribution_id: DistributionId) -> Self {
+        Self {
+            distribution_id,
+            description: None,
+            identifiers: None,
+            url: None,
+            signature_url: None,
+            checksums: None,
+        }
+    }
+}
+
+impl ComponentRelease {
+    /// A component release. `component_name`, `release_date`, `pre_release`,
+    /// `identifiers` and `distributions` start as `None`.
+    #[must_use]
+    pub fn new(
+        uuid: ComponentReleaseId,
+        component: ComponentId,
+        version: impl Into<String>,
+        created_date: TeaTimestamp,
+    ) -> Self {
+        Self {
+            uuid,
+            component,
+            component_name: None,
+            version: version.into(),
+            created_date,
+            release_date: None,
+            pre_release: None,
+            identifiers: None,
+            distributions: None,
+        }
+    }
+}
+
+impl ComponentReleaseWithCollection {
+    /// A component release with its latest collection.
+    #[must_use]
+    pub fn new(release: ComponentRelease, latest_collection: Collection) -> Self {
+        Self {
+            release,
+            latest_collection,
+        }
+    }
+}
+
+impl CollectionUpdateReason {
+    /// An update reason without a comment.
+    #[must_use]
+    pub fn new(reason_type: CollectionUpdateReasonType) -> Self {
+        Self {
+            reason_type,
+            comment: None,
+        }
+    }
+}
+
+impl ArtifactFormat {
+    /// A format of `media_type`. `description`, `url`, `signature_url` and
+    /// `checksums` start as `None`; [`ArtifactFormat::validate`] requires
+    /// checksums once `url` is set.
+    #[must_use]
+    pub fn new(media_type: impl Into<String>) -> Self {
+        Self {
+            media_type: media_type.into(),
+            description: None,
+            url: None,
+            signature_url: None,
+            checksums: None,
+        }
+    }
+}
+
+impl Artifact {
+    /// An artifact revision. `name` and `distribution_ids` start as `None`.
+    /// Not validated; call [`Artifact::validate`] before serving it.
+    #[must_use]
+    pub fn new(
+        uuid: ArtifactId,
+        version: u64,
+        artifact_type: ArtifactType,
+        created_date: TeaTimestamp,
+        formats: Vec<ArtifactFormat>,
+    ) -> Self {
+        Self {
+            uuid,
+            version,
+            name: None,
+            artifact_type,
+            created_date,
+            distribution_ids: None,
+            formats,
+        }
+    }
+}
+
+impl Collection {
+    /// A collection version. Not validated; call [`Collection::validate`]
+    /// before serving it.
+    #[must_use]
+    pub fn new(
+        uuid: CollectionId,
+        version: u64,
+        created_date: TeaTimestamp,
+        belongs_to: CollectionOwner,
+        update_reason: CollectionUpdateReason,
+        artifacts: Vec<Artifact>,
+    ) -> Self {
+        Self {
+            uuid,
+            version,
+            created_date,
+            belongs_to,
+            update_reason,
+            artifacts,
+        }
+    }
+}
+
+impl TeaErrorBody {
+    /// An error body without a message.
+    #[must_use]
+    pub fn new(error: TeaErrorCode) -> Self {
+        Self {
+            error,
+            message: None,
+        }
+    }
+}
+
+impl CleSupportDefinition {
+    /// A support definition without a URL.
+    #[must_use]
+    pub fn new(id: impl Into<String>, description: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            description: description.into(),
+            url: None,
+        }
+    }
+}
+
+impl CleDefinitions {
+    /// A definition block.
+    #[must_use]
+    pub fn new(support: Option<Vec<CleSupportDefinition>>) -> Self {
+        Self { support }
+    }
+}
+
+impl CleEvent {
+    /// A CLE event. Every optional field starts as `None`.
+    #[must_use]
+    pub fn new(
+        id: i64,
+        event_type: CleEventType,
+        effective: TeaTimestamp,
+        published: TeaTimestamp,
+    ) -> Self {
+        Self {
+            id,
+            event_type,
+            effective,
+            published,
+            version: None,
+            versions: None,
+            support_id: None,
+            license: None,
+            superseded_by_version: None,
+            identifiers: None,
+            event_id: None,
+            reason: None,
+            description: None,
+            references: None,
+        }
+    }
+}
+
+impl CleVersionSpecifier {
+    /// A specifier for one exact version.
+    #[must_use]
+    pub fn version(version: impl Into<String>) -> Self {
+        Self {
+            version: Some(version.into()),
+            range: None,
+        }
+    }
+
+    /// A specifier for a version range (`vers:`).
+    #[must_use]
+    pub fn range(range: impl Into<String>) -> Self {
+        Self {
+            version: None,
+            range: Some(range.into()),
+        }
+    }
+}
+
+impl Cle {
+    /// A CLE projection without definitions.
+    #[must_use]
+    pub fn new(events: Vec<CleEvent>) -> Self {
+        Self {
+            events,
+            definitions: None,
+        }
+    }
+}
+
 /// Compliance document type re-export helper for callers building identifiers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComplianceDocument(pub ComplianceDocumentType);
