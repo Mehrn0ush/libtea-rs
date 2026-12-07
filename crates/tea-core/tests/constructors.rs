@@ -90,6 +90,34 @@ fn artifact_and_collection_round_trip() {
 }
 
 #[test]
+fn absent_optional_properties_are_omitted_on_the_wire() {
+    let format = ArtifactFormat::new("application/json");
+    assert_eq!(
+        serde_json::to_value(format).unwrap(),
+        serde_json::json!({"mediaType": "application/json"})
+    );
+    let release = ProductRelease::new(
+        ProductReleaseId::from_uuid(uuid(1)),
+        ProductId::from_uuid(uuid(2)),
+        "1.0",
+        ts("2026-01-02T03:04:05Z"),
+        vec![],
+    );
+    let value = serde_json::to_value(release).unwrap();
+    for key in ["productName", "releaseDate", "preRelease", "identifiers"] {
+        assert!(
+            value.get(key).is_none(),
+            "optional {key} must be absent, not null"
+        );
+    }
+    let page = libtea_core::Page::new(Vec::<Product>::new(), false, None);
+    assert!(serde_json::to_value(page)
+        .unwrap()
+        .get("nextPageToken")
+        .is_none());
+}
+
+#[test]
 fn constructed_artifact_is_still_validated() {
     let mut format = ArtifactFormat::new("application/json");
     format.url = Some("https://cdn.example.com/x".into());

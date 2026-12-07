@@ -67,7 +67,7 @@ pub(crate) async fn sync(options: SyncOptions) -> anyhow::Result<()> {
     let client = builder.build()?;
     let releases = client.discover(&tei).await?;
     let release = select_release(&releases, options.product_release.as_deref())?;
-    let service = client.service(&release.root_url, &release.api_version)?;
+    let service = client.open(&release)?;
     let collection = match options.collection_version {
         Some(version) => {
             service

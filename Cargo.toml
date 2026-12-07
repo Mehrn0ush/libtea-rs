@@ -21,7 +21,7 @@ repository = "https://github.com/Mehrn0ush/libtea-rs"
 libtea-core = { version = "26.12.0", path = "crates/tea-core" }
 libtea-client = { version = "26.12.0", path = "crates/tea-client" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 thiserror = "2"
 # Plain caret ranges: no caps and no exact pins. The MSRV (1.89) is the
 # highest rust-version among the resolved dependencies (uuid 1.29).

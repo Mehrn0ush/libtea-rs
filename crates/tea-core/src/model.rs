@@ -62,7 +62,7 @@ pub struct ComponentRef {
     /// Component UUID.
     pub uuid: ComponentId,
     /// Optional fixed component release.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<ComponentReleaseId>,
 }
 
@@ -76,20 +76,20 @@ pub struct ProductRelease {
     /// Parent product UUID.
     pub product: ProductId,
     /// Parent product name, when the server sends it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub product_name: Option<String>,
     /// Manufacturer version string. This is not SemVer.
     pub version: String,
     /// Creation time.
     pub created_date: TeaTimestamp,
     /// Release time, when present.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_date: Option<TeaTimestamp>,
     /// Whether the release is a pre-release.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pre_release: Option<bool>,
     /// Identifiers.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identifiers: Option<Vec<Identifier>>,
     /// Components in this release.
     pub components: Vec<ComponentRef>,
@@ -128,19 +128,19 @@ pub struct ReleaseDistribution {
     /// Distribution UUID.
     pub distribution_id: DistributionId,
     /// Description.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// Identifiers.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identifiers: Option<Vec<Identifier>>,
     /// External download URL. A TEA access token is not sent here.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// External signature URL. A TEA access token is not sent here.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature_url: Option<String>,
     /// Checksums of the distribution bytes, not the signature.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksums: Option<Vec<Checksum>>,
 }
 
@@ -154,23 +154,23 @@ pub struct ComponentRelease {
     /// Parent component UUID.
     pub component: ComponentId,
     /// Parent component name, when present.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub component_name: Option<String>,
     /// Manufacturer version string.
     pub version: String,
     /// Creation time.
     pub created_date: TeaTimestamp,
     /// Release time, when present.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_date: Option<TeaTimestamp>,
     /// Whether the release is a pre-release.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pre_release: Option<bool>,
     /// Identifiers.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identifiers: Option<Vec<Identifier>>,
     /// Distributions.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distributions: Option<Vec<ReleaseDistribution>>,
 }
 
@@ -194,7 +194,7 @@ pub struct CollectionUpdateReason {
     #[serde(rename = "type")]
     pub reason_type: CollectionUpdateReasonType,
     /// Free-text comment. Clients must not interpret this programmatically.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
 }
 
@@ -206,16 +206,16 @@ pub struct ArtifactFormat {
     /// Media type. Unique within the revision.
     pub media_type: String,
     /// Description.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// External content URL. When set, clients retrieve content from it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// External detached-signature URL.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature_url: Option<String>,
     /// Checksums of the content bytes after HTTP content coding is removed.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksums: Option<Vec<Checksum>>,
 }
 
@@ -255,7 +255,7 @@ pub struct Artifact {
     /// Revision number, starting at 1.
     pub version: u64,
     /// Human-readable name.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// Artifact type.
     #[serde(rename = "type")]
@@ -263,7 +263,7 @@ pub struct Artifact {
     /// Creation time of this revision.
     pub created_date: TeaTimestamp,
     /// Distributions this revision applies to. Absent means all distributions.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distribution_ids: Option<Vec<DistributionId>>,
     /// Available formats.
     pub formats: Vec<ArtifactFormat>,
@@ -354,7 +354,7 @@ pub struct Page<T> {
     /// Whether another page exists.
     pub has_next: bool,
     /// Opaque continuation token. Clients copy it verbatim into the next request.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_page_token: Option<String>,
     /// Page contents.
     pub results: Vec<T>,
@@ -383,7 +383,7 @@ pub struct TeaErrorBody {
     /// Machine-readable error code.
     pub error: TeaErrorCode,
     /// Human-readable diagnostic text. Not a programmatic contract.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
 }
 
@@ -405,10 +405,10 @@ pub struct TokenErrorBody {
     /// OAuth error code.
     pub error: String,
     /// Optional description.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_description: Option<String>,
     /// Optional URI.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_uri: Option<String>,
 }
 
@@ -421,10 +421,10 @@ pub struct TokenResponse {
     /// Must be `Bearer` for TEA resource access.
     pub token_type: String,
     /// Lifetime in seconds, when the server sends it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_in: Option<u64>,
     /// Granted scope, when present.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
 }
 
@@ -457,7 +457,7 @@ pub struct CleSupportDefinition {
     /// Description.
     pub description: String,
     /// Optional URL.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }
 
@@ -466,7 +466,7 @@ pub struct CleSupportDefinition {
 #[non_exhaustive]
 pub struct CleDefinitions {
     /// Support definitions.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub support: Option<Vec<CleSupportDefinition>>,
 }
 
@@ -485,34 +485,34 @@ pub struct CleEvent {
     /// Publication time.
     pub published: TeaTimestamp,
     /// Version.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// Version specifiers.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub versions: Option<Vec<CleVersionSpecifier>>,
     /// Support id.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub support_id: Option<String>,
     /// License.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub license: Option<String>,
     /// Superseding version.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub superseded_by_version: Option<String>,
     /// Identifiers.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identifiers: Option<Vec<Identifier>>,
     /// Related event id.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_id: Option<i64>,
     /// Reason.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// Description.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// References.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub references: Option<Vec<String>>,
 }
 
@@ -521,10 +521,10 @@ pub struct CleEvent {
 #[non_exhaustive]
 pub struct CleVersionSpecifier {
     /// Exact version.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// Version range.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<String>,
 }
 
@@ -535,7 +535,7 @@ pub struct Cle {
     /// Events.
     pub events: Vec<CleEvent>,
     /// Definitions.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definitions: Option<CleDefinitions>,
 }
 
