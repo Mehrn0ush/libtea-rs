@@ -548,3 +548,44 @@ async fn a_domain_that_is_not_a_tei_domain_is_rejected_before_any_request() {
         );
     }
 }
+
+#[tokio::test]
+async fn the_returned_service_does_not_authorize_discovered_credentials() {
+    let server = MockServer::start().await;
+    mount_well_known(&server, &[("/api", &["1.0.0"], 1.0)]).await;
+    mount_probe(
+        &server,
+        "/api",
+        ResponseTemplate::new(401).insert_header("WWW-Authenticate", "Bearer"),
+        2,
+    )
+    .await;
+    Mock::given(method("POST"))
+        .and(path("/api/v1.0.0/token"))
+        .respond_with(
+            ResponseTemplate::new(400)
+                .set_body_raw(r#"{"error":"invalid_client"}"#, "application/json"),
+        )
+        .mount(&server)
+        .await;
+    let client = Client::builder()
+        .limits(limits())
+        .destination_policy(allow(&server))
+        .well_known_fetch_url(well_known_url(&server))
+        .api_key(ApiKey::new("id", "review-secret"))
+        .build()
+        .unwrap();
+    let service = client.connect_well_known("example.com").await.unwrap();
+    let mut query = libtea_core::ListParams::default();
+    query.page_size = Some(1);
+    let _ = service.query_products(&query).await;
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r.method.as_str() == "POST")
+            .count(),
+        0,
+        "returned discovered service sent the API key without opt-in"
+    );
+}

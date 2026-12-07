@@ -266,8 +266,10 @@ impl Client {
     ///
     /// As with `discover`, the API key is sent to the candidate bases during
     /// probing only when [`ClientBuilder::allow_discovered_credentials`] is
-    /// set. The base that is returned is then bound like [`Client::open`]
-    /// binds a resolved release: its origin may receive this client's API key.
+    /// set. The base that is returned is the probed one, bound like
+    /// [`Client::open`] binds a resolved release: its origin receives this
+    /// client's credentials only with that opt-in, or after the caller selects
+    /// it with [`Client::service`].
     /// [`Service::root`] and [`Service::api_version`] tell which candidate was
     /// chosen.
     ///
@@ -314,7 +316,7 @@ impl Client {
                         tea_error: Some(_),
                         ..
                     },
-                ) => return self.service(&candidate.root_url, &candidate.version),
+                ) => return Ok(probe_service),
                 Err(error @ ClientError::Token { .. }) => return Err(error),
                 Err(error) => {
                     tracing::debug!(attempts, "well-known endpoint did not answer the probe");
