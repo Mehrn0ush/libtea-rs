@@ -10,7 +10,7 @@ the SBOM tool has an exact version. Pinned on 2026-11-08:
 | `actions/download-artifact` | `release.yml` (2 uses) | `9000827ccba6bdab643e8b6fd33ac0654aef8333` | v8.0.2 |
 | `actions/attest-build-provenance` | `release.yml`, `image.yml` | `4d101475d8b20a2381f78447822ac1eab6504dd8` | v4.2.2 |
 | `cargo-cyclonedx` | `release.yml`, `sbom` job `env:` | `0.5.10` (`cargo install --locked`) | 0.5.10 |
-| `actions/cache` | `action.yml` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | v6.1.0 |
+| `actions/cache` (`restore`, `save`) | `action.yml`, `ci.yml` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | v6.1.0 |
 | `actions/checkout` | every workflow (18 uses) | `3d3c42e5aac5ba805825da76410c181273ba90b1` | v7.0.1 |
 | `actions/upload-artifact` | `interop-manual.yml`, `spec-drift.yml`, `ci.yml` `fuzz` (as in `release.yml`) | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | v7.0.2 |
 | `EmbarkStudios/cargo-deny-action` | `ci.yml` | `3c6349835b2b7b196a839186cb8b78e02f7b5f25` | v2.1.1 |
@@ -160,3 +160,34 @@ with the flag **unset**. Commit the three files together.
 3. Follow the release order in `docs/release-checklist.md`; the workflow's first run is the real tag.
 
 The tag-pinned actions in `ci.yml` and the other workflows are listed above.
+
+## CI dependency caches (2026-12-08)
+
+CI reuses the first-party `actions/cache` v6.1.0 pin already used by the Action,
+including its `restore` and `save` entry points. It was released June 26, well
+over 14 days before adoption. Release tag and commit lookups both resolve to
+`55cc8345863c7cc4c66a329aec7e433d2d1c52a9`. No new action supplier is added.
+
+Explicit cache paths are `~/.cargo/registry/index`, `~/.cargo/registry/cache`,
+`~/.cargo/git/db`, and each job's build directory. Coverage uses
+`target/llvm-cov-target`; fuzz includes both root and fuzz targets plus only
+`~/.cargo/bin/cargo-fuzz`. Its exact version is checked before reuse and is
+part of the key. Mutation guards cache only registry/git data, because their
+build runs in a temporary mutated copy. Advisory databases are never cached.
+
+Keys contain runner OS, job, architecture, requested toolchain, resolved rustc
+commit and `hashFiles('**/Cargo.lock')`. Restore prefixes omit only the lock
+hash, so compatible dependencies remain reusable after lockfile changes.
+PRs and other runs use the restore-only entry point. The explicit save step
+runs only after successful pushes to `refs/heads/master`, and only on an exact
+cache miss. It uses the restore step's primary key so generated lockfiles do
+not change the save key. No PR workflow save step runs. Caches contain no
+credentials and are not shared with release jobs. Cache contents never skip a
+quality gate; Cargo still checks artifact freshness.
+
+PR runs cancel earlier runs of the same workflow for the same PR. Push,
+schedule and manual runs have unique groups and are never cancelled by this
+policy. All job names, triggers, matrices and gate thresholds stay unchanged.
+Cold caches add transfer costs; warm savings need measurement after master
+first populates caches. Full target directories cost more storage than a
+dependency-pruned cache and may be evicted sooner.

@@ -7,6 +7,15 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded PR checks; keep every push run (including master).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Keep persisted targets small; no incremental compilation state is needed.
+env:
+  CARGO_INCREMENTAL: "0"
+
 jobs:
   test:
     name: rust ${{ matrix.rust }}
@@ -25,6 +34,24 @@ jobs:
         with:
           toolchain: ${{ matrix.rust }}
           components: rustfmt, clippy
+      - name: Identify compiler for cache key
+        id: compiler
+        shell: bash
+        run: |
+          compiler_id="$(rustc -vV | sed -n 's/^commit-hash: //p')"
+          test -n "$compiler_id"
+          echo "id=$compiler_id" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-${{ matrix.rust }}-${{ steps.compiler.outputs.id }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-${{ matrix.rust }}-${{ steps.compiler.outputs.id }}-
       - name: Format
         if: matrix.rust == 'stable'
         run: cargo fmt --all -- --check
@@ -42,10 +69,22 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --workspace --no-deps --locked
 
+      - name: Save Cargo cache (master only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
   # The code is portable and the release ships Windows and macOS binaries, so the
   # tests run there too. Tests that need a Unix shell or Unix file permissions
   # are `#[cfg(unix)]` and are skipped on Windows. Stable only: the MSRV and the
   # lints are checked on Linux.
+
   test-os:
     name: tests on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -62,14 +101,44 @@ jobs:
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 2026-10-16
         with:
           toolchain: stable
+      - name: Identify compiler for cache key
+        id: compiler
+        shell: bash
+        run: |
+          compiler_id="$(rustc -vV | sed -n 's/^commit-hash: //p')"
+          test -n "$compiler_id"
+          echo "id=$compiler_id" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-stable-${{ steps.compiler.outputs.id }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-stable-${{ steps.compiler.outputs.id }}-
       - name: Test all targets
         run: cargo test --workspace --all-targets --all-features --locked --no-fail-fast
       - name: Doctests
         run: cargo test --workspace --doc --all-features --locked
 
+      - name: Save Cargo cache (master only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
   # Mutation check: strips every #[non_exhaustive] in a scratch copy and requires
   # every compile_fail guard to fail there, so a guard cannot pass for another
   # reason. See crates/*/src/non_exhaustive_guards.rs.
+
   guards:
     name: non_exhaustive guards
     runs-on: ubuntu-latest
@@ -82,8 +151,34 @@ jobs:
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 2026-10-16
         with:
           toolchain: stable
+      - name: Identify compiler for cache key
+        id: compiler
+        shell: bash
+        run: |
+          compiler_id="$(rustc -vV | sed -n 's/^commit-hash: //p')"
+          test -n "$compiler_id"
+          echo "id=$compiler_id" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-stable-${{ steps.compiler.outputs.id }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-stable-${{ steps.compiler.outputs.id }}-
       - name: Mutation check for compile_fail guards
         run: ./scripts/check-non-exhaustive-guards.sh
+      - name: Save Cargo cache (master only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
   package:
     name: package
@@ -99,6 +194,24 @@ jobs:
           toolchain: "1.89.0"
       # Packaging only here. `cargo publish --dry-run` is a maintainer handoff
       # step (see docs/release-checklist.md), not a CI merge gate.
+      - name: Identify compiler for cache key
+        id: compiler
+        shell: bash
+        run: |
+          compiler_id="$(rustc -vV | sed -n 's/^commit-hash: //p')"
+          test -n "$compiler_id"
+          echo "id=$compiler_id" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-1.89.0-${{ steps.compiler.outputs.id }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-1.89.0-${{ steps.compiler.outputs.id }}-
       - name: Verify libtea-core package
         run: cargo package -p libtea-core --locked
       # Until libtea-core 0.1.0 is on crates.io, full client verify against the
@@ -125,6 +238,16 @@ jobs:
           done
       - name: Confirm the doctests crate stays unpublished
         run: grep -q 'publish = false' crates/doctests/Cargo.toml
+      - name: Save Cargo cache (master only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
   deny:
     name: cargo deny
@@ -171,6 +294,24 @@ jobs:
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 2026-10-16
         with:
           toolchain: stable
+      - name: Identify compiler for cache key
+        id: compiler
+        shell: bash
+        run: |
+          compiler_id="$(rustc -vV | sed -n 's/^commit-hash: //p')"
+          test -n "$compiler_id"
+          echo "id=$compiler_id" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-stable-${{ steps.compiler.outputs.id }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-stable-${{ steps.compiler.outputs.id }}-
       - name: Install cargo-semver-checks
         uses: taiki-e/install-action@5488ac5a951645ce95062214902ac4b6bc1a1037 # v2.87.32
         with:
@@ -196,8 +337,20 @@ jobs:
             esac
           done
 
+      - name: Save Cargo cache (master only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
   # Line coverage of the workspace tests (cargo-llvm-cov). Fails below 90% of
   # lines, so coverage cannot drop unnoticed. The figures are in the job summary.
+
   coverage:
     name: coverage
     runs-on: ubuntu-latest
@@ -211,6 +364,24 @@ jobs:
         with:
           toolchain: stable
           components: llvm-tools-preview
+      - name: Identify compiler for cache key
+        id: compiler
+        shell: bash
+        run: |
+          compiler_id="$(rustc -vV | sed -n 's/^commit-hash: //p')"
+          test -n "$compiler_id"
+          echo "id=$compiler_id" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/llvm-cov-target
+          key: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-stable-${{ steps.compiler.outputs.id }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-stable-${{ steps.compiler.outputs.id }}-
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@5488ac5a951645ce95062214902ac4b6bc1a1037 # v2.87.32
         with:
@@ -225,10 +396,22 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Save Cargo cache (master only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/llvm-cov-target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
   # Every cargo-fuzz target (fuzz/fuzz_targets) for FUZZ_SECONDS, starting from
   # its committed corpus, with debug assertions on. A crash fails the job and
   # the crashing input is uploaded. The nightly and cargo-fuzz versions are
   # exact (docs/release-pins.md).
+
   fuzz:
     name: fuzz
     runs-on: ubuntu-latest
@@ -243,8 +426,32 @@ jobs:
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1 2026-10-16
         with:
           toolchain: nightly-2026-11-08
+      - name: Identify compiler for cache key
+        id: compiler
+        shell: bash
+        run: |
+          compiler_id="$(rustc -vV | sed -n 's/^commit-hash: //p')"
+          test -n "$compiler_id"
+          echo "id=$compiler_id" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo cache
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+            fuzz/target
+            ~/.cargo/bin/cargo-fuzz
+          key: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-nightly-2026-11-08-cargo-fuzz-0.13.2-${{ steps.compiler.outputs.id }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-${{ github.job }}-${{ runner.arch }}-nightly-2026-11-08-cargo-fuzz-0.13.2-${{ steps.compiler.outputs.id }}-
       - name: Install cargo-fuzz
-        run: cargo install cargo-fuzz --locked --version 0.13.2
+        run: |
+          # The cache contains only this binary, not Cargo's install metadata.
+          if [ "$(cargo fuzz --version 2>/dev/null || true)" != 'cargo-fuzz 0.13.2' ]; then
+            cargo install cargo-fuzz --locked --version 0.13.2 --force
+          fi
       # cargo fuzz has no --locked; this fails first if fuzz/Cargo.lock is stale.
       - name: Check the lock file
         working-directory: fuzz
@@ -267,3 +474,15 @@ jobs:
           name: fuzz-artifacts
           path: fuzz/artifacts/
           if-no-files-found: ignore
+      - name: Save Cargo cache (master only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+            fuzz/target
+            ~/.cargo/bin/cargo-fuzz
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}

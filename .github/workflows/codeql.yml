@@ -15,6 +15,11 @@ on:
 
 permissions: {}
 
+# Keep the latest analysis for each PR without cancelling master/scheduled scans.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     name: codeql ${{ matrix.language }}
