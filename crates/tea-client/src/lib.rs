@@ -146,32 +146,7 @@ impl Client {
     /// Returns an error when the TEI cannot be resolved or discovery attempts
     /// are exhausted.
     pub async fn discover(&self, tei: &Tei) -> Result<Vec<ResolvedRelease>, ClientError> {
-        let mut attempts = 0u32;
-        let well_known_url = match &self.inner.well_known_override {
-            Some(url) => url.clone(),
-            None => Url::parse(&tei.well_known_url()).map_err(|_| {
-                ClientError::Model(libtea_core::ModelError::Invalid(
-                    "well-known URL is not valid".into(),
-                ))
-            })?,
-        };
-        attempts += 1;
-        let document = match self.fetch_well_known(&well_known_url).await {
-            Ok(document) => document,
-            Err(error) => {
-                tracing::debug!(attempts, "well-known discovery failed");
-                return Err(match error {
-                    ClientError::Transport(_) | ClientError::Timeout | ClientError::TooLarge => {
-                        ClientError::DiscoveryFailed {
-                            stage: "well-known",
-                            attempts,
-                        }
-                    }
-                    other => other,
-                });
-            }
-        };
-        let candidates = document.select(&self.inner.supported)?;
+        let (candidates, mut attempts) = self.well_known_candidates(&tei.well_known_url()).await?;
         let mut last_stage_error = ClientError::DiscoveryFailed {
             stage: "api",
             attempts,
@@ -184,24 +159,7 @@ impl Client {
                 });
             }
             attempts += 1;
-            let root = Url::parse(&candidate.root_url).map_err(|_| {
-                ClientError::Model(libtea_core::ModelError::Invalid(
-                    "discovery root URL".into(),
-                ))
-            })?;
-            self.inner.policy.check_url(&root)?;
-            if self.inner.allow_discovered_credentials {
-                self.authorize_origin(&root)?;
-            }
-            let prefix = Url::parse(&libtea_core::versioned_api_prefix(
-                root.as_str().trim_end_matches('/'),
-                &candidate.version,
-            )?)
-            .map_err(|_| {
-                ClientError::Model(libtea_core::ModelError::Invalid(
-                    "versioned discovery URL".into(),
-                ))
-            })?;
+            let (_, prefix) = self.candidate_base(&candidate)?;
             let discovery_url = operation_url(&prefix, "discovery", &[("tei", tei.as_str())])?;
             let response = self
                 .inner
@@ -272,6 +230,165 @@ impl Client {
             return resolve_releases(releases, &self.inner.supported);
         }
         Err(last_stage_error)
+    }
+
+    /// Connect to the TEA API that a domain publishes in its
+    /// `.well-known/tea` document, without a TEI.
+    ///
+    /// **Experimental:** may change in a 0.x minor release.
+    ///
+    /// This is the first half of [`Client::discover`] for a bare domain:
+    /// `domain` must be a valid TEI domain name
+    /// ([`well_known_url_for_domain`](libtea_core::well_known_url_for_domain)),
+    /// `https://{domain}/.well-known/tea` (or
+    /// [`ClientBuilder::well_known_fetch_url`] when set) is fetched under the
+    /// same destination policy and size limit, and the endpoints are tried in
+    /// the order [`WellKnownDocument::select`] gives: highest mutually supported
+    /// version, then priority. Fetching the document counts as one attempt, and
+    /// all attempts are bounded by [`Limits::max_discovery_attempts`].
+    ///
+    /// With no TEI there is nothing to send to `/discovery`, so each candidate
+    /// base is probed with `GET {root}/v{version}/products?pageSize=1`. Every
+    /// TEA 1.0 server serves that operation, it reads at most one product, and
+    /// the spec gives it the same `401`/`403` answers as any other operation.
+    /// The base answers, and is returned, when the probe gets
+    /// - a `2xx` whose body is a page of products (a `200` from a catch-all
+    ///   page that is not TEA JSON does not count),
+    /// - `401` or `403` (a TEA server that wants credentials), or
+    /// - a `404` with a TEA error body (an authoritative TEA answer).
+    ///
+    /// Anything else is a non-answer and the next candidate is tried, as
+    /// `discover` does: a transport error, a timeout, a `5xx` or throttling
+    /// left after retries, a `404` that is not a TEA error, another status, or
+    /// a body that is not a product page. A `HEAD` of the versioned prefix
+    /// would be cheaper but is not an operation in the specification, so a
+    /// live server may answer it with `404` or `405`.
+    ///
+    /// As with `discover`, the API key is sent to the candidate bases during
+    /// probing only when [`ClientBuilder::allow_discovered_credentials`] is
+    /// set. The base that is returned is the probed one, bound like
+    /// [`Client::open`] binds a resolved release: its origin receives this
+    /// client's credentials only with that opt-in, or after the caller selects
+    /// it with [`Client::service`].
+    /// [`Service::root`] and [`Service::api_version`] tell which candidate was
+    /// chosen.
+    ///
+    /// # Errors
+    ///
+    /// - [`ClientError::Model`] when `domain` is not a valid TEI domain name,
+    ///   the document is not valid, or it advertises no supported version.
+    /// - [`ClientError::Policy`] when the destination policy refuses the
+    ///   well-known URL or a candidate base.
+    /// - [`ClientError::Token`] when the token endpoint of a candidate
+    ///   rejects the API key.
+    /// - [`ClientError::DiscoveryFailed`] when the document cannot be fetched
+    ///   (stage `well-known`) or the attempt limit is reached (stage `api`);
+    ///   when every candidate was tried, the last candidate's error.
+    pub async fn connect_well_known(&self, domain: &str) -> Result<Service, ClientError> {
+        let default_url = libtea_core::well_known_url_for_domain(domain).map_err(|error| {
+            ClientError::Model(libtea_core::ModelError::Invalid(error.to_string()))
+        })?;
+        let (candidates, mut attempts) = self.well_known_candidates(&default_url).await?;
+        let mut last_stage_error = ClientError::DiscoveryFailed {
+            stage: "api",
+            attempts,
+        };
+        let mut probe = libtea_core::ListParams::default();
+        probe.page_size = Some(1);
+        for candidate in candidates {
+            if attempts >= self.inner.limits.max_discovery_attempts {
+                return Err(ClientError::DiscoveryFailed {
+                    stage: "api",
+                    attempts,
+                });
+            }
+            attempts += 1;
+            let (root, _) = self.candidate_base(&candidate)?;
+            let probe_service = Service::from_parts(self.clone(), root, candidate.version.clone())?;
+            match probe_service.query_products(&probe).await {
+                Ok(_)
+                | Err(
+                    ClientError::AuthenticationRequired
+                    | ClientError::Forbidden
+                    | ClientError::Api { status: 401, .. }
+                    | ClientError::Api {
+                        status: 404,
+                        tea_error: Some(_),
+                        ..
+                    },
+                ) => return Ok(probe_service),
+                Err(error @ ClientError::Token { .. }) => return Err(error),
+                Err(error) => {
+                    tracing::debug!(attempts, "well-known endpoint did not answer the probe");
+                    last_stage_error = error;
+                    self.inner.backoff(attempts).await;
+                }
+            }
+        }
+        Err(last_stage_error)
+    }
+
+    /// The well-known stage shared by [`Client::discover`] and
+    /// [`Client::connect_well_known`]: fetch the document from `default_url`
+    /// (or the configured override) and order its endpoints. Returns the
+    /// candidates and the attempts used so far.
+    async fn well_known_candidates(
+        &self,
+        default_url: &str,
+    ) -> Result<(Vec<libtea_core::version::SelectedEndpoint>, u32), ClientError> {
+        let attempts = 1u32;
+        let well_known_url = match &self.inner.well_known_override {
+            Some(url) => url.clone(),
+            None => Url::parse(default_url).map_err(|_| {
+                ClientError::Model(libtea_core::ModelError::Invalid(
+                    "well-known URL is not valid".into(),
+                ))
+            })?,
+        };
+        let document = match self.fetch_well_known(&well_known_url).await {
+            Ok(document) => document,
+            Err(error) => {
+                tracing::debug!(attempts, "well-known discovery failed");
+                return Err(match error {
+                    ClientError::Transport(_) | ClientError::Timeout | ClientError::TooLarge => {
+                        ClientError::DiscoveryFailed {
+                            stage: "well-known",
+                            attempts,
+                        }
+                    }
+                    other => other,
+                });
+            }
+        };
+        Ok((document.select(&self.inner.supported)?, attempts))
+    }
+
+    /// Check a selected endpoint against the destination policy and return its
+    /// root and versioned API prefix. The root's origin is authorized for the
+    /// API key only when discovered credentials are allowed.
+    fn candidate_base(
+        &self,
+        candidate: &libtea_core::version::SelectedEndpoint,
+    ) -> Result<(Url, Url), ClientError> {
+        let root = Url::parse(&candidate.root_url).map_err(|_| {
+            ClientError::Model(libtea_core::ModelError::Invalid(
+                "discovery root URL".into(),
+            ))
+        })?;
+        self.inner.policy.check_url(&root)?;
+        if self.inner.allow_discovered_credentials {
+            self.authorize_origin(&root)?;
+        }
+        let prefix = Url::parse(&libtea_core::versioned_api_prefix(
+            root.as_str().trim_end_matches('/'),
+            &candidate.version,
+        )?)
+        .map_err(|_| {
+            ClientError::Model(libtea_core::ModelError::Invalid(
+                "versioned discovery URL".into(),
+            ))
+        })?;
+        Ok((root, prefix))
     }
 
     /// Open a service for a resolved release.
