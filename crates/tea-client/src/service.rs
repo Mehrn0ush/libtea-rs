@@ -1,5 +1,8 @@
 //! Typed TEA consumer operations.
 
+use futures_util::stream::{self, Stream, StreamExt};
+use libtea_core::enums::{CollectionSort, ComponentSort, ProductSort, ReleaseSort};
+use libtea_core::ListParams;
 use libtea_core::{
     is_json_content_type, parse_artifact, parse_collection, parse_component_release,
     parse_product_release, versioned_api_prefix, Artifact, Checksum, Cle, Collection, Component,
@@ -8,9 +11,11 @@ use libtea_core::{
     ProductReleaseWithCollection,
 };
 use serde::de::DeserializeOwned;
+use std::future::Future;
 use url::Url;
 
 use crate::error::ClientError;
+use crate::page_stream::{follow_pages, FollowedPage, PageFollowLimits};
 use crate::transport::{header_str, map_api_error, operation_url, Call, CONTENT_TYPE_HEADER};
 use crate::Client;
 
@@ -862,6 +867,241 @@ impl Service {
             }) if code == "SIGNATURE_NOT_FOUND" => Ok(SignatureFetch::NotPublished),
             Err(other) => Err(other),
         }
+    }
+}
+
+/// Page following and bulk fetches built on the single-request methods above.
+///
+/// **Experimental:** may change in a later release.
+impl Service {
+    /// Follow `GET /products` page by page; see [`follow_pages`].
+    ///
+    /// **Experimental:** may change in a later release.
+    ///
+    /// Each item is one [`FollowedPage`]; the last one carries the
+    /// [`PageFollowStop`](crate::PageFollowStop) that ended following
+    /// (server exhausted, `limits` reached, or a repeated `nextPageToken`).
+    /// `query` keeps its filters, sort and page size on every request; only
+    /// `page_token` is replaced. An error is yielded once and ends the stream.
+    /// Pages are fetched one at a time, when the stream is polled.
+    pub fn follow_query_products(
+        &self,
+        query: &ListParams<ProductSort>,
+        limits: PageFollowLimits,
+    ) -> impl Stream<Item = Result<FollowedPage<Product>, ClientError>> + Send + 'static {
+        self.follow(query, limits, |service, params| async move {
+            service.query_products(&params).await
+        })
+    }
+
+    /// Follow `GET /product/{uuid}/releases`; see
+    /// [`Self::follow_query_products`] for the stream's behavior.
+    ///
+    /// **Experimental:** may change in a later release.
+    pub fn follow_list_product_releases(
+        &self,
+        id: ProductId,
+        query: &ListParams<ReleaseSort>,
+        limits: PageFollowLimits,
+    ) -> impl Stream<Item = Result<FollowedPage<ProductRelease>, ClientError>> + Send + 'static
+    {
+        self.follow(query, limits, move |service, params| async move {
+            service.list_product_releases(id, &params).await
+        })
+    }
+
+    /// Follow `GET /productReleases`; see [`Self::follow_query_products`] for
+    /// the stream's behavior.
+    ///
+    /// **Experimental:** may change in a later release.
+    pub fn follow_query_product_releases(
+        &self,
+        query: &ListParams<ReleaseSort>,
+        limits: PageFollowLimits,
+    ) -> impl Stream<Item = Result<FollowedPage<ProductRelease>, ClientError>> + Send + 'static
+    {
+        self.follow(query, limits, |service, params| async move {
+            service.query_product_releases(&params).await
+        })
+    }
+
+    /// Follow `GET /productRelease/{uuid}/collections`; see
+    /// [`Self::follow_query_products`] for the stream's behavior. Every
+    /// collection is validated, as by
+    /// [`Self::list_product_release_collections`].
+    ///
+    /// **Experimental:** may change in a later release.
+    pub fn follow_list_product_release_collections(
+        &self,
+        id: ProductReleaseId,
+        query: &ListParams<CollectionSort>,
+        limits: PageFollowLimits,
+    ) -> impl Stream<Item = Result<FollowedPage<Collection>, ClientError>> + Send + 'static {
+        self.follow(query, limits, move |service, params| async move {
+            service.list_product_release_collections(id, &params).await
+        })
+    }
+
+    /// Follow `GET /components`; see [`Self::follow_query_products`] for the
+    /// stream's behavior.
+    ///
+    /// **Experimental:** may change in a later release.
+    pub fn follow_query_components(
+        &self,
+        query: &ListParams<ComponentSort>,
+        limits: PageFollowLimits,
+    ) -> impl Stream<Item = Result<FollowedPage<Component>, ClientError>> + Send + 'static {
+        self.follow(query, limits, |service, params| async move {
+            service.query_components(&params).await
+        })
+    }
+
+    /// Follow `GET /component/{uuid}/releases`; see
+    /// [`Self::follow_query_products`] for the stream's behavior.
+    ///
+    /// **Experimental:** may change in a later release.
+    pub fn follow_list_component_releases(
+        &self,
+        id: ComponentId,
+        query: &ListParams<ReleaseSort>,
+        limits: PageFollowLimits,
+    ) -> impl Stream<Item = Result<FollowedPage<ComponentRelease>, ClientError>> + Send + 'static
+    {
+        self.follow(query, limits, move |service, params| async move {
+            service.list_component_releases(id, &params).await
+        })
+    }
+
+    /// Follow `GET /componentReleases`; see [`Self::follow_query_products`]
+    /// for the stream's behavior.
+    ///
+    /// **Experimental:** may change in a later release.
+    pub fn follow_query_component_releases(
+        &self,
+        query: &ListParams<ReleaseSort>,
+        limits: PageFollowLimits,
+    ) -> impl Stream<Item = Result<FollowedPage<ComponentRelease>, ClientError>> + Send + 'static
+    {
+        self.follow(query, limits, |service, params| async move {
+            service.query_component_releases(&params).await
+        })
+    }
+
+    /// Follow `GET /componentRelease/{uuid}/collections`; see
+    /// [`Self::follow_query_products`] for the stream's behavior. Every
+    /// collection is validated, as by
+    /// [`Self::list_component_release_collections`].
+    ///
+    /// **Experimental:** may change in a later release.
+    pub fn follow_list_component_release_collections(
+        &self,
+        id: ComponentReleaseId,
+        query: &ListParams<CollectionSort>,
+        limits: PageFollowLimits,
+    ) -> impl Stream<Item = Result<FollowedPage<Collection>, ClientError>> + Send + 'static {
+        self.follow(query, limits, move |service, params| async move {
+            service
+                .list_component_release_collections(id, &params)
+                .await
+        })
+    }
+
+    /// `GET /product/{uuid}` for each id, concurrently.
+    ///
+    /// **Experimental:** may change in a later release.
+    ///
+    /// The result has one entry per id, **in the order of `ids`**, whatever
+    /// order the responses arrive in. Each entry is that request's own
+    /// result: one failure (a `404`, say) does not cancel or hide the
+    /// others. Collect into `Result<Vec<_>, _>` to keep the first error in
+    /// input order instead. Duplicate ids are fetched once per occurrence.
+    ///
+    /// At most [`Limits::max_in_flight`](crate::Limits::max_in_flight)
+    /// requests of one call run at a time, and they share the client's
+    /// request limiter with every other call on the same [`Client`], so a
+    /// bulk fetch never adds connections beyond that limit. Retries follow
+    /// [`Limits::max_retries`](crate::Limits::max_retries) per request.
+    pub async fn get_products(&self, ids: &[ProductId]) -> Vec<Result<Product, ClientError>> {
+        self.fetch_each(ids, |id| self.get_product(id)).await
+    }
+
+    /// `GET /productRelease/{uuid}` for each id, concurrently; results in the
+    /// order of `ids`, one per id. See [`Self::get_products`] for the
+    /// ordering, error and concurrency rules.
+    ///
+    /// **Experimental:** may change in a later release.
+    pub async fn get_product_releases(
+        &self,
+        ids: &[ProductReleaseId],
+    ) -> Vec<Result<ProductReleaseWithCollection, ClientError>> {
+        self.fetch_each(ids, |id| self.get_product_release(id))
+            .await
+    }
+
+    /// `GET /componentRelease/{uuid}` for each id, concurrently, for example
+    /// the `release` of every component of a product release; results in the
+    /// order of `ids`, one per id. See [`Self::get_products`] for the
+    /// ordering, error and concurrency rules.
+    ///
+    /// **Experimental:** may change in a later release.
+    pub async fn get_component_releases(
+        &self,
+        ids: &[ComponentReleaseId],
+    ) -> Vec<Result<ComponentReleaseWithCollection, ClientError>> {
+        self.fetch_each(ids, |id| self.get_component_release(id))
+            .await
+    }
+
+    /// `GET /artifact/{uuid}/latest` for each id, concurrently, for example
+    /// every artifact of a collection; results in the order of `ids`, one
+    /// per id. See [`Self::get_products`] for the ordering, error and
+    /// concurrency rules.
+    ///
+    /// **Experimental:** may change in a later release.
+    pub async fn get_latest_artifacts(
+        &self,
+        ids: &[libtea_core::ArtifactId],
+    ) -> Vec<Result<Artifact, ClientError>> {
+        self.fetch_each(ids, |id| self.get_latest_artifact(id))
+            .await
+    }
+
+    /// [`follow_pages`] over one list endpoint, with the fetch closure
+    /// written once: each page request runs on a clone of this service
+    /// (cheap; it shares the [`Client`]).
+    fn follow<T, S, F, Fut>(
+        &self,
+        query: &ListParams<S>,
+        limits: PageFollowLimits,
+        fetch: F,
+    ) -> impl Stream<Item = Result<FollowedPage<T>, ClientError>> + Send + 'static
+    where
+        T: Send + 'static,
+        S: Clone + Send + 'static,
+        F: Fn(Service, ListParams<S>) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<Page<T>, ClientError>> + Send + 'static,
+    {
+        let service = self.clone();
+        follow_pages(query.clone(), limits, move |params| {
+            Box::pin(fetch(service.clone(), params))
+        })
+    }
+
+    /// Run `fetch` for every id with at most `max_in_flight` futures alive at
+    /// once (each HTTP attempt still takes a permit from the client-wide
+    /// limiter), and return the results in input order (`buffered`, not
+    /// `buffer_unordered`).
+    async fn fetch_each<I, T, F, Fut>(&self, ids: &[I], fetch: F) -> Vec<Result<T, ClientError>>
+    where
+        I: Copy,
+        F: Fn(I) -> Fut,
+        Fut: Future<Output = Result<T, ClientError>>,
+    {
+        let width = self.client.inner.limits.max_in_flight.max(1);
+        stream::iter(ids.iter().copied().map(fetch))
+            .buffered(width)
+            .collect()
+            .await
     }
 }
 
